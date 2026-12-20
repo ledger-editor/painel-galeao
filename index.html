@@ -457,7 +457,7 @@ $("btn-radar").onclick = async () => {
     const quadros = d.radar.past;
     const ultimo = quadros[quadros.length - 1];
     camadaRadar = L.tileLayer(`${d.host}${ultimo.path}/256/{z}/{x}/{y}/2/1_1.png`,
-      {opacity: .65, attribution: "RainViewer"}).addTo(mapa);
+      {opacity: .55, maxNativeZoom: 7, maxZoom: 18, attribution: "RainViewer"}).addTo(mapa);
     $("btn-radar").classList.add("ativo"); $("btn-radar").setAttribute("aria-pressed","true");
   } catch (e) { alert("Radar de chuva indisponível agora."); }
 };
