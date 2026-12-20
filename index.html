@@ -697,8 +697,36 @@ async function dossieRab(matricula) {
 }
 
 atualizarAvioes(); atualizarMetar(); atualizarTempo();
-atualizarPistas(); atualizarAlertasInmet(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
-setInterval(() => { atualizarPistas(); atualizarAlertasInmet(); atualizarEspacial(); }, 600000);
+
+// ---------- Focos de calor NASA FIRMS ----------
+async function atualizarFocos() {
+  try {
+    const d = await buscarJSON("data/focos_calor_rj.json?t=" + Date.now());
+    for (const f of d.focos)
+      L.circleMarker([f.lat, f.lon], {radius: Math.min(12, 4 + f.frp / 5), color: "#ff7043",
+        fillColor: "#ff3d00", fillOpacity: 0.7, weight: 1}).addTo(mapa)
+        .bindPopup(`<b>Foco de calor (NASA FIRMS)</b><br>Potência ${f.frp.toFixed(0)} MW · ${f.data} ${f.hora} UTC`);
+    const el = $("ar");
+    if (el && !el.dataset.focos) { el.dataset.focos = 1;
+      el.innerHTML += `<p>Focos de calor por satélite (48 h, raio do Rio): <b>${d.focos.length}</b></p>`; }
+  } catch (e) {}
+}
+atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
+setInterval(() => { 
+// ---------- Focos de calor NASA FIRMS ----------
+async function atualizarFocos() {
+  try {
+    const d = await buscarJSON("data/focos_calor_rj.json?t=" + Date.now());
+    for (const f of d.focos)
+      L.circleMarker([f.lat, f.lon], {radius: Math.min(12, 4 + f.frp / 5), color: "#ff7043",
+        fillColor: "#ff3d00", fillOpacity: 0.7, weight: 1}).addTo(mapa)
+        .bindPopup(`<b>Foco de calor (NASA FIRMS)</b><br>Potência ${f.frp.toFixed(0)} MW · ${f.data} ${f.hora} UTC`);
+    const el = $("ar");
+    if (el && !el.dataset.focos) { el.dataset.focos = 1;
+      el.innerHTML += `<p>Focos de calor por satélite (48 h, raio do Rio): <b>${d.focos.length}</b></p>`; }
+  } catch (e) {}
+}
+atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarEspacial(); }, 600000);
 setInterval(() => { atualizarAr(); atualizarPerfil(); }, 1800000);
 setInterval(() => { if (!replayTimer) atualizarAvioes(); }, 10000);
 setInterval(atualizarMetar, 600000);
