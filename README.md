@@ -9,7 +9,6 @@ numa tela só o que normalmente exige vários serviços:
   foto, rota provável, altitude, velocidade, squawk e seguir no mapa.
   Busca por voo/matrícula no mundo todo, alerta de avião próximo e replay
   do histórico gravado no navegador.
-  GitHub Actions a partir do aisstream.io.
 - **Windy** embutido (vento, chuva, radar, temperatura, nuvens, ondas,
   pressão) e radar de chuva animado sobre o mapa.
 - **Tempo traduzido**: os modelos ECMWF, GFS e ICON (via Open-Meteo)
