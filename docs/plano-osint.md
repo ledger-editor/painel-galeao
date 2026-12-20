@@ -18,15 +18,19 @@ Plano de 9 fontes abertas avaliado e adotado. Estado:
   (`data/rab_index.json`, dossiê ao clicar em avião brasileiro) e pontualidade
   VRA de SBGL/SBRJ por companhia (`data/vra_rio.json`).
 
-## Pendente de chave gratuita (cadastro do dono)
+- **3. Espaço aéreo e frequências** — camada OpenAIP (101 espaços no raio do Rio,
+  via export público diário; conta e chave criadas e guardadas como segredo
+  OPENAIP_KEY) ligável no controle de camadas + "Sintonize agora (só escuta)"
+  com frequências OurAirports.
+- **6b. Focos de calor** — NASA FIRMS com MAP_KEY guardada como segredo FIRMS_KEY.
+
+## Pendente
 - **1. NOTAMs** — API AISWEB/DECEA (apiKey/apiPass, aprovação do DECEA).
   Filtro obrigatório: descartar NOTAM náutico (EMBARCACAO, PLATAFORMA, FPSO).
-- **3. Espaço aéreo** — OpenAIP (chave gratuita) + OurAirports (sem chave):
-  camada TMA/CTR e painel de frequências "sintonize agora (só escuta)".
-- **6b. Focos de calor** — NASA FIRMS MAP_KEY gratuita.
 - **4. Raios GOES-19 GLM** — sem chave, mas esforço alto (NetCDF4 no Actions);
   imagens GeoColor/IR da CDN NOAA podem entrar direto no navegador.
 
 ## Automação
-`.github/workflows/coletar.yml` coleta aviões/METAR/INMET a cada 10 min e
-ANAC semanalmente. Aguarda liberação da permissão `workflow` no token para subir.
+`.github/workflows/coletar.yml` coleta aviões/METAR/INMET/FIRMS/espaço aéreo
+a cada 10 min e ANAC semanalmente. Criado pelo editor web em 20/12/2026 e
+primeira execução completa com sucesso no mesmo dia.
