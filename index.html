@@ -81,6 +81,7 @@
     <div id="alertas-inmet"><h2>Alertas oficiais (INMET)</h2><p class="fraco">Lendo…</p></div>
     <div id="ar"><h2>Ar e névoa seca</h2><p class="fraco">Lendo…</p></div>
     <div id="perfil"><h2>Perfil vertical — Galeão</h2><p class="fraco">Lendo…</p></div>
+    <div id="frequencias"><h2>Sintonize agora — só escuta</h2><p class="fraco">Lendo…</p></div>
     <div id="pontualidade"><h2>Pontualidade no Rio — ANAC</h2><p class="fraco">Lendo…</p></div>
     <div id="lista"></div>
   </section>
@@ -107,7 +108,7 @@
   <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> (redes comunitárias ADS-B) ·
   Rotas: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> ·
   Fotos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">planespotters.net</a> ·
-  Tempo: Windy, Open-Meteo, METAR NOAA AWC, alertas INMET, qualidade do ar CAMS, clima espacial NOAA SWPC · Frota e pontualidade: dados abertos ANAC (RAB/VRA) ·
+  Tempo: Windy, Open-Meteo, METAR NOAA AWC, alertas INMET, qualidade do ar CAMS, clima espacial NOAA SWPC · Frota e pontualidade: dados abertos ANAC (RAB/VRA) · Espaço aéreo: OpenAIP (CC BY-NC) · Frequências: OurAirports ·
   Silhuetas por tipo: widebody, quadrijato, A320/737, regional, turboélice, helicóptero, executivo, militar, pequeno e genérico · Torre do Galeão 118.000 · Solo 121.650 · Aproximação Rio 119.350 · ATIS 127.600 (só escuta)
 </footer>
 </div>
@@ -725,7 +726,33 @@ async function atualizarFocos() {
       el.innerHTML += `<p>Focos de calor por satélite (48 h, raio do Rio): <b>${d.focos.length}</b></p>`; }
   } catch (e) {}
 }
-atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
+
+// ---------- Frequências airband (OurAirports) + espaço aéreo OpenAIP ----------
+async function atualizarFrequencias() {
+  const el = $("frequencias");
+  const nomes = {SBGL: "Galeão", SBRJ: "Santos Dumont", SBJR: "Jacarepaguá",
+                 SBSC: "Santa Cruz", SBAF: "Afonsos", SBCB: "Cabo Frio"};
+  const rotulo = {TWR: "Torre", GND: "Solo", APP: "Aproximação", ATIS: "ATIS",
+                  CLD: "Autorização", AFIS: "Rádio", OPS: "Operações", CTAF: "Tráfego"};
+  try {
+    const d = await buscarJSON("data/frequencias_rj.json?t=" + Date.now());
+    let html = `<h2>Sintonize agora — só escuta</h2>`;
+    for (const [icao, lista] of Object.entries(d.frequencias)) {
+      html += `<p><b>${nomes[icao] || icao} (${icao})</b><br>` +
+        lista.map(f => `${rotulo[f.tipo] || f.tipo} <b>${Number(f.mhz).toFixed(3)}</b>`).join(" · ") + `</p>`;
+    }
+    html += `<p class="fraco">Banda aérea AM. Escuta liberada; nunca transmita nessas frequências. Fonte: OurAirports.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Sintonize agora</h2><p class="fraco">Indisponível agora.</p>`; }
+  try {
+    const geo = await buscarJSON("data/espaco_aereo_rj.geojson?t=" + Date.now());
+    const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
+      onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.nome || "Espaço aéreo"}</b><br>` +
+        `Classe ${f.properties.classe ?? "—"} · piso ${f.properties.piso ?? "—"} · teto ${f.properties.teto ?? "—"}`)});
+    L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
+  } catch (e) {}
+}
+atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarFrequencias(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
 setInterval(() => { 
 // ---------- Focos de calor NASA FIRMS ----------
 async function atualizarFocos() {
@@ -740,7 +767,33 @@ async function atualizarFocos() {
       el.innerHTML += `<p>Focos de calor por satélite (48 h, raio do Rio): <b>${d.focos.length}</b></p>`; }
   } catch (e) {}
 }
-atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarEspacial(); }, 600000);
+
+// ---------- Frequências airband (OurAirports) + espaço aéreo OpenAIP ----------
+async function atualizarFrequencias() {
+  const el = $("frequencias");
+  const nomes = {SBGL: "Galeão", SBRJ: "Santos Dumont", SBJR: "Jacarepaguá",
+                 SBSC: "Santa Cruz", SBAF: "Afonsos", SBCB: "Cabo Frio"};
+  const rotulo = {TWR: "Torre", GND: "Solo", APP: "Aproximação", ATIS: "ATIS",
+                  CLD: "Autorização", AFIS: "Rádio", OPS: "Operações", CTAF: "Tráfego"};
+  try {
+    const d = await buscarJSON("data/frequencias_rj.json?t=" + Date.now());
+    let html = `<h2>Sintonize agora — só escuta</h2>`;
+    for (const [icao, lista] of Object.entries(d.frequencias)) {
+      html += `<p><b>${nomes[icao] || icao} (${icao})</b><br>` +
+        lista.map(f => `${rotulo[f.tipo] || f.tipo} <b>${Number(f.mhz).toFixed(3)}</b>`).join(" · ") + `</p>`;
+    }
+    html += `<p class="fraco">Banda aérea AM. Escuta liberada; nunca transmita nessas frequências. Fonte: OurAirports.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Sintonize agora</h2><p class="fraco">Indisponível agora.</p>`; }
+  try {
+    const geo = await buscarJSON("data/espaco_aereo_rj.geojson?t=" + Date.now());
+    const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
+      onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.nome || "Espaço aéreo"}</b><br>` +
+        `Classe ${f.properties.classe ?? "—"} · piso ${f.properties.piso ?? "—"} · teto ${f.properties.teto ?? "—"}`)});
+    L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
+  } catch (e) {}
+}
+atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarFrequencias(); atualizarEspacial(); }, 600000);
 setInterval(() => { atualizarAr(); atualizarPerfil(); }, 1800000);
 setInterval(() => { if (!replayTimer) atualizarAvioes(); }, 10000);
 setInterval(atualizarMetar, 600000);
