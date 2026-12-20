@@ -59,14 +59,21 @@
   details summary{cursor:pointer;font-weight:600;padding:4px 0}
   .carimbo{color:var(--fraco);font-size:12px}
   .aviso-velho{background:#3a2b12;border:1px solid var(--ambar);border-radius:8px;padding:6px 10px}
+  .header-acoes,.header-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   @media(max-width:800px){
-    main{flex-direction:column}
-    header{gap:6px}
-    header .faixa{display:flex;gap:6px;overflow-x:auto;width:100%;padding-bottom:2px;scrollbar-width:none}
-    #mapa{order:-1;height:clamp(260px,44dvh,420px);flex:none}
+    html,body{height:auto}
+    #app{height:auto;min-height:100dvh}
+    main{flex-direction:column;flex:none}
+    header{display:grid;grid-template-columns:1fr;gap:8px;padding:8px 12px}
+    .header-acoes,.header-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .header-acoes>*,.header-chips>*{flex:0 0 auto}
+    #busca{width:100%;font-size:16px;min-height:40px}
+    #mapa{order:-1;height:clamp(240px,42dvh,360px);flex:none}
+    #lateral{overflow-y:visible}
+    footer{padding:12px;font-size:12px;line-height:1.5}
     #lateral{width:100%;flex:1;border-right:0;border-top:1px solid var(--borda)}
     #detalhe{left:8px;right:8px;bottom:8px;width:auto;max-height:48dvh;overscroll-behavior:contain;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
-    header h1{font-size:15px} #busca{width:130px}
+    header h1{font-size:15px}
   }
   @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -74,13 +81,15 @@
 <body>
 <div id="app">
 <header>
+  <div class="header-acoes">
   <h1>Painel Galeão</h1>
   <button id="btn-windy">Abrir Windy ↗</button>
   <button id="btn-radar" aria-pressed="false">Chuva no mapa</button>
-  <button id="btn-alerta" aria-pressed="false" title="Avisar quando um avião passar a menos de 8 km da referência">Alertas</button>
+  <button id="btn-alerta" aria-pressed="false" title="Avisar quando um avião passar a menos de 8 km da referência">Avião perto</button>
   <button id="btn-replay" aria-pressed="false">Rever tráfego</button>
-  <div class="faixa">
-  <input id="busca" placeholder="Filtrar voo (ex.: TAM) · Enter busca no mundo" title="Filtra a lista; Enter busca no mundo todo">
+  </div>
+  <input id="busca" type="search" placeholder="Buscar voo ou matrícula (Enter: mundo)" title="Filtra a lista; Enter busca no mundo todo">
+  <div class="header-chips">
   <span class="chip" id="chip-aviao">aviões: <b>…</b></span>
   <span class="chip" id="chip-metar">SBGL: <b>…</b></span>
   <span class="chip" id="chip-espacial">atividade solar: <b>…</b></span>
@@ -150,7 +159,7 @@ const camadasBase = {
     {attribution: "Esri World Imagery", maxZoom: 18}),
 };
 camadasBase["Ruas"].addTo(mapa);
-L.control.layers(camadasBase, null, {position: "topright"}).addTo(mapa);
+const controleCamadas = L.control.layers(camadasBase, {}, {position: "topright", collapsed: true}).addTo(mapa);
 L.marker([REF.lat, REF.lon]).addTo(mapa).bindPopup("Referência — Coelho, São Gonçalo");
 L.marker([CENTRO.lat, CENTRO.lon]).addTo(mapa).bindPopup("Galeão (SBGL) — torre 118.000 MHz");
 [10000, 25000].forEach(r => L.circle([REF.lat, REF.lon], {radius: r, color: "#4da3ff",
@@ -607,6 +616,7 @@ async function atualizarAlertasInmet() {
       return;
     }
     camadaAlertas = L.layerGroup().addTo(mapa);
+    if (!window._inmetNoControle) { controleCamadas.addOverlay(camadaAlertas, "Alertas INMET"); window._inmetNoControle = true; }
     let html = `<h2>Alertas oficiais</h2>`;
     for (const a of d.alertas) {
       const cor = /grande perigo/i.test(a.severidade || "") ? "#ff5252" :
@@ -814,77 +824,10 @@ async function atualizarFrequencias() {
     const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
       onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.nome || "Espaço aéreo"}</b><br>` +
         `Classe ${f.properties.classe ?? "—"} · piso ${f.properties.piso ?? "—"} · teto ${f.properties.teto ?? "—"}`)});
-    L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
+    controleCamadas.addOverlay(camada, "Espaço aéreo (OpenAIP)");
   } catch (e) {}
 }
-
-// ---------- Abas por intenção de uso ----------
-const ABAS = {agora: ["tempo", "alertas-inmet", "lista"],
-              tempo: ["goes", "ar", "perfil"],
-              aviacao: ["pistas", "frequencias", "pontualidade"]};
-function mostrarAba(nome) {
-  for (const [aba, ids] of Object.entries(ABAS))
-    for (const id of ids) { const el = $(id); if (!el) continue;
-      const alvo = el.parentElement && el.parentElement.tagName === "DETAILS" ? el.parentElement : el;
-      alvo.style.display = aba === nome ? "" : "none"; }
-  document.querySelectorAll("#abas button").forEach(b => {
-    b.classList.toggle("ativo", b.dataset.aba === nome);
-    b.setAttribute("aria-selected", b.dataset.aba === nome);
-  });
-}
-document.querySelectorAll("#abas button").forEach(b => b.onclick = () => mostrarAba(b.dataset.aba));
-// blocos técnicos recolhidos por padrão
-for (const [id, titulo] of [["perfil", "Vento em altitude (perfil vertical)"],
-                            ["pontualidade", "Pontualidade das companhias (ANAC, mês fechado)"]]) {
-  const el = $(id); if (!el) continue;
-  const det = document.createElement("details");
-  det.innerHTML = `<summary>${titulo}</summary>`;
-  el.parentNode.insertBefore(det, el); det.appendChild(el);
-  el.style.borderBottom = "0"; el.style.padding = "6px 0";
-}
-mostrarAba("agora");
-atualizarPistas(); atualizarAlertasInmet(); atualizarGoes(); atualizarFocos(); atualizarFrequencias(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
-setInterval(() => { 
-// ---------- Focos de calor NASA FIRMS ----------
-async function atualizarFocos() {
-  try {
-    const d = await buscarJSON("data/focos_calor_rj.json?t=" + Date.now());
-    for (const f of d.focos)
-      L.circleMarker([f.lat, f.lon], {radius: Math.min(12, 4 + f.frp / 5), color: "#ff7043",
-        fillColor: "#ff3d00", fillOpacity: 0.7, weight: 1}).addTo(mapa)
-        .bindPopup(`<b>Foco de calor (NASA FIRMS)</b><br>Potência ${f.frp.toFixed(0)} MW · ${f.data} ${f.hora} UTC`);
-    const el = $("ar");
-    if (el && !el.dataset.focos) { el.dataset.focos = 1;
-      el.innerHTML += `<p>Focos de calor por satélite (48 h, raio do Rio): <b>${d.focos.length}</b></p>`; }
-  } catch (e) {}
-}
-
-// ---------- Frequências airband (OurAirports) + espaço aéreo OpenAIP ----------
-async function atualizarFrequencias() {
-  const el = $("frequencias");
-  const nomes = {SBGL: "Galeão", SBRJ: "Santos Dumont", SBJR: "Jacarepaguá",
-                 SBSC: "Santa Cruz", SBAF: "Afonsos", SBCB: "Cabo Frio"};
-  const rotulo = {TWR: "Torre", GND: "Solo", APP: "Aproximação", ATIS: "ATIS",
-                  CLD: "Autorização", AFIS: "Rádio", OPS: "Operações", CTAF: "Tráfego"};
-  try {
-    const d = await buscarJSON("data/frequencias_rj.json?t=" + Date.now());
-    let html = `<h2>Ouvir a torre (rádio — só escuta)</h2>`;
-    for (const [icao, lista] of Object.entries(d.frequencias)) {
-      html += `<p><b>${nomes[icao] || icao} (${icao})</b><br>` +
-        lista.map(f => `${rotulo[f.tipo] || f.tipo} <b>${Number(f.mhz).toFixed(3)}</b>`).join(" · ") + `</p>`;
-    }
-    html += `<p class="fraco">Banda aérea AM. Escuta liberada; nunca transmita nessas frequências. Fonte: OurAirports.</p>`;
-    el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Ouvir a torre (rádio — só escuta)</h2><p>Frequências indisponíveis agora.</p><p><button onclick="atualizarFrequencias()">Tentar novamente</button></p>`; }
-  try {
-    const geo = await buscarJSON("data/espaco_aereo_rj.geojson?t=" + Date.now());
-    const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
-      onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.nome || "Espaço aéreo"}</b><br>` +
-        `Classe ${f.properties.classe ?? "—"} · piso ${f.properties.piso ?? "—"} · teto ${f.properties.teto ?? "—"}`)});
-    L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
-  } catch (e) {}
-}
-atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarFrequencias(); atualizarEspacial(); }, 600000);
+setInterval(() => { atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarFrequencias(); atualizarEspacial(); }, 600000);
 setInterval(() => { atualizarAr(); atualizarPerfil(); }, 1800000);
 setInterval(() => { if (!replayTimer) atualizarAvioes(); }, 10000);
 setInterval(atualizarMetar, 600000);
