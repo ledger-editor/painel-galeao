@@ -456,7 +456,7 @@ async function atualizarTempo() {
     "&longitude=" + REF.lon + "&timezone=America%2FSao_Paulo&forecast_days=7" +
     "&models=" + modelos.join(",") +
     "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation," +
-    "precipitation_probability,wind_gusts_10m,cape,surface_pressure" +
+    "precipitation_probability,wind_speed_10m,wind_gusts_10m,cape,surface_pressure" +
     "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max";
   try {
     const d = await buscarJSON(url);
@@ -491,7 +491,21 @@ async function atualizarTempo() {
       const mm = d.daily[`precipitation_sum_${modelos[0]}`][i] || 0;
       return `${nome}: ${Math.round(d.daily[`temperature_2m_min_${modelos[0]}`][i])}–${Math.round(d.daily[`temperature_2m_max_${modelos[0]}`][i])}°C, ${classeChuva(mm)} (${mm.toFixed(1)} mm)`;
     });
+    const porHora = Array.from({length: 24}, (_, i) => {
+      const t = h[`temperature_2m_${modelos[0]}`][i0 + i];
+      const mm = h[`precipitation_${modelos[0]}`][i0 + i] || 0;
+      const pp = h[`precipitation_probability_${modelos[0]}`][i0 + i] || 0;
+      const vv = h[`wind_speed_10m_${modelos[0]}`][i0 + i] || 0;
+      const cor = mm >= 2 ? "#4da3ff" : mm >= 0.2 ? "#7fc4ff" : "inherit";
+      return `<div style="flex:none;text-align:center;padding:4px 6px;border:1px solid var(--borda);border-radius:8px;min-width:52px">
+        <div class="fraco">${hora(i)}</div><b>${Math.round(t)}°</b>
+        <div style="color:${cor}">${mm >= 0.1 ? mm.toFixed(1) + " mm" : "seco"}</div>
+        <div class="fraco">${Math.round(pp)}%</div>
+        <div class="fraco">${Math.round(vv)} km/h</div></div>`;
+    }).join("");
     $("tempo").innerHTML = `<h2>Tempo traduzido — São Gonçalo</h2>
+      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px">${porHora}</div>
+      <p class="fraco">Hora a hora (24 h): temperatura, chuva, chance e vento — modelo europeu ECMWF.</p>
       <p>Nas próximas 24 h: <b>${classeChuva(chuva)}</b> — ${chuva.toFixed(1)} mm no modelo europeu,
       chance máxima de <b>${Math.round(prob)}%</b>.</p>
       <p>${concordam
