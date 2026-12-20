@@ -27,12 +27,11 @@
     padding:6px 10px;font-size:13px;width:170px}
   main{flex:1;display:flex;min-height:0;position:relative}
   #lateral{width:340px;flex:none;background:var(--painel);border-right:1px solid var(--borda);
-    display:flex;flex-direction:column;min-height:0}
-  #tempo{padding:10px 12px;border-bottom:1px solid var(--borda);font-size:13.5px;line-height:1.45;
-    overflow-y:auto;max-height:44%}
-  #tempo h2{font-size:13px;margin:0 0 6px;color:var(--azul);text-transform:uppercase;letter-spacing:.06em}
-  #tempo p{margin:4px 0} #tempo .fraco{color:var(--fraco);font-size:12px}
-  #lista{flex:1;overflow-y:auto;min-height:0}
+    overflow-y:auto;min-height:0}
+  #lateral>div{padding:10px 12px;border-bottom:1px solid var(--borda);font-size:13.5px;line-height:1.5}
+  #lateral h2{font-size:13px;margin:0 0 6px;color:var(--azul);text-transform:uppercase;letter-spacing:.06em}
+  #lateral p{margin:4px 0} #lateral .fraco{color:var(--fraco);font-size:12px}
+  #lista{padding:0!important}
   .item{padding:8px 12px;border-bottom:1px solid #1b2940;cursor:pointer}
   .item:hover{background:#182740} .item.sel{background:#1d3355}
   .item .linha1{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
@@ -57,7 +56,6 @@
     main{flex-direction:column}
     #mapa{order:-1;height:52%;flex:none}
     #lateral{width:100%;flex:1;border-right:0;border-top:1px solid var(--borda)}
-    #tempo{max-height:46%}
     #detalhe{left:8px;right:8px;bottom:8px;width:auto}
     header h1{font-size:15px} #busca{width:130px}
   }
