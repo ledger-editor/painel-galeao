@@ -824,7 +824,9 @@ const ABAS = {agora: ["tempo", "alertas-inmet", "lista"],
               aviacao: ["pistas", "frequencias", "pontualidade"]};
 function mostrarAba(nome) {
   for (const [aba, ids] of Object.entries(ABAS))
-    for (const id of ids) { const el = $(id); if (el) el.style.display = aba === nome ? "" : "none"; }
+    for (const id of ids) { const el = $(id); if (!el) continue;
+      const alvo = el.parentElement && el.parentElement.tagName === "DETAILS" ? el.parentElement : el;
+      alvo.style.display = aba === nome ? "" : "none"; }
   document.querySelectorAll("#abas button").forEach(b => {
     b.classList.toggle("ativo", b.dataset.aba === nome);
     b.setAttribute("aria-selected", b.dataset.aba === nome);
