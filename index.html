@@ -120,14 +120,14 @@ const PROXY = ""; // URL do Cloudflare Worker (ver worker/), opcional
 const $ = id => document.getElementById(id);
 const mapa = L.map("mapa").setView([CENTRO.lat, CENTRO.lon], 9);
 const camadasBase = {
-  "Escuro": L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    {attribution: "© OpenStreetMap © CARTO", maxZoom: 19}),
   "Ruas": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     {attribution: "© OpenStreetMap", maxZoom: 19}),
+  "Topográfico": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    {attribution: "© OpenStreetMap © OpenTopoMap", maxZoom: 17}),
   "Satélite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     {attribution: "Esri World Imagery", maxZoom: 18}),
 };
-camadasBase["Escuro"].addTo(mapa);
+camadasBase["Ruas"].addTo(mapa);
 L.control.layers(camadasBase, null, {position: "topright"}).addTo(mapa);
 L.marker([REF.lat, REF.lon]).addTo(mapa).bindPopup("Referência — Coelho, São Gonçalo");
 L.marker([CENTRO.lat, CENTRO.lon]).addTo(mapa).bindPopup("Galeão (SBGL) — torre 118.000 MHz");
@@ -170,6 +170,10 @@ async function fonteAvioes() {
       if (lista.length) return lista;
     } catch (e) { /* tenta a próxima fonte */ }
   }
+  try {
+    const d = await buscarJSON("data/avioes.json?t=" + Date.now());
+    if (d.avioes && d.avioes.length) return d.avioes;
+  } catch (e) {}
   return [];
 }
 function normalizar(a) {
@@ -374,11 +378,14 @@ $("btn-radar").onclick = async () => {
 // ---------- METAR ----------
 async function atualizarMetar() {
   try {
-    const d = await buscarJSON("https://aviationweather.gov/api/data/metar?ids=SBGL,SBRJ&format=json");
-    const g = d.find(m => m.icaoId === "SBGL");
-    if (g) $("chip-metar").innerHTML =
-      `SBGL: <b>${g.temp}°C · vento ${g.wdir || 0}°/${g.wspd} kt · QNH ${g.altim}</b>`;
-  } catch (e) { $("chip-metar").innerHTML = "SBGL: <b>—</b>"; }
+    const d = await buscarJSON("https://api.open-meteo.com/v1/forecast?latitude=-22.81" +
+      "&longitude=-43.25&current=temperature_2m,wind_speed_10m,wind_direction_10m,surface_pressure" +
+      "&wind_speed_unit=kn&timezone=America%2FSao_Paulo");
+    const c = d.current;
+    $("chip-metar").innerHTML = `Galeão: <b>${Math.round(c.temperature_2m)}°C · vento ` +
+      `${Math.round(c.wind_direction_10m)}°/${Math.round(c.wind_speed_10m)} kt · ` +
+      `${Math.round(c.surface_pressure)} hPa</b>`;
+  } catch (e) { $("chip-metar").innerHTML = "Galeão: <b>—</b>"; }
 }
 // ---------- Tempo traduzido ----------
 function classeChuva(mm) {
