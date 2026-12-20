@@ -8,7 +8,10 @@ Plano de 9 fontes abertas avaliado e adotado. Estado:
   cabeceira favorecida, semáforo VFR/IFR e contagem de SIGMETs da FIR.
 - **5. Alertas INMET** — `scripts/coletar_inmet.py` → `data/alertas_inmet_rj.json`;
   polígonos oficiais que cobrem a região do Rio desenhados no mapa.
-  (Pluviômetros Alerta Rio: pendente, fonte exige raspagem do portal.)
+  (Pluviômetros Alerta Rio: pendente — tabela pública em
+  websempre.rio.rj.gov.br/estacoes/ responde "Request Rejected" para IP de
+  datacenter, testado em 20/12/2026; coordenadas das 33 estações estão no
+  serviço ArcGIS aberto pgeo3.rio.rj.gov.br, falta fonte de leitura acessível.)
 - **6. Ar e névoa seca** — Open-Meteo Air Quality (CAMS) direto no navegador:
   AQI, PM2.5 e AOD em 6 pontos da região. (Focos NASA FIRMS: pendente de MAP_KEY.)
 - **8. Perfil vertical** — níveis de pressão Open-Meteo direto no navegador,
@@ -27,8 +30,10 @@ Plano de 9 fontes abertas avaliado e adotado. Estado:
 ## Pendente
 - **1. NOTAMs** — API AISWEB/DECEA (apiKey/apiPass, aprovação do DECEA).
   Filtro obrigatório: descartar NOTAM náutico (EMBARCACAO, PLATAFORMA, FPSO).
-- **4. Raios GOES-19 GLM** — sem chave, mas esforço alto (NetCDF4 no Actions);
-  imagens GeoColor/IR da CDN NOAA podem entrar direto no navegador.
+- **4. Raios GOES-19 GLM** — imagem GLM FED3+GeoColor (setor sul da América
+  do Sul) direto da CDN da NOAA no navegador, a cada 10 min, com GeoColor
+  puro de reserva; sem NetCDF. Preparado localmente em 20/12/2026,
+  aguardando publicação.
 
 ## Automação
 `.github/workflows/coletar.yml` coleta aviões/METAR/INMET/FIRMS/espaço aéreo

@@ -79,6 +79,7 @@
     <div id="tempo"><h2>Tempo traduzido — São Gonçalo</h2><p class="fraco">Lendo os modelos ECMWF, GFS e ICON…</p></div>
     <div id="pistas"><h2>Pistas ao vivo — METAR oficial</h2><p class="fraco">Lendo…</p></div>
     <div id="alertas-inmet"><h2>Alertas oficiais (INMET)</h2><p class="fraco">Lendo…</p></div>
+    <div id="goes"><h2>Raios e nuvens — GOES-19</h2><p class="fraco">Carregando imagem do satélite…</p></div>
     <div id="ar"><h2>Ar e névoa seca</h2><p class="fraco">Lendo…</p></div>
     <div id="perfil"><h2>Perfil vertical — Galeão</h2><p class="fraco">Lendo…</p></div>
     <div id="frequencias"><h2>Sintonize agora — só escuta</h2><p class="fraco">Lendo…</p></div>
@@ -597,6 +598,46 @@ async function atualizarAlertasInmet() {
     el.innerHTML = html;
   } catch (e) { el.innerHTML = `<h2>Alertas oficiais (INMET)</h2><p class="fraco">Indisponível agora.</p>`; }
 }
+// ---------- Raios e nuvens: GOES-19 GLM + GeoColor (NOAA, direto no navegador) ----------
+function urlGoes(t, glm) {
+  const ano = t.getUTCFullYear();
+  const dia = Math.floor((Date.UTC(ano, t.getUTCMonth(), t.getUTCDate()) - Date.UTC(ano, 0, 0)) / 86400000);
+  const carimbo = `${ano}${String(dia).padStart(3, "0")}${String(t.getUTCHours()).padStart(2, "0")}${String(t.getUTCMinutes()).padStart(2, "0")}`;
+  return glm
+    ? `https://cdn.star.nesdis.noaa.gov/GOES19/GLM/SECTOR/ssa/EXTENT3/${carimbo}_GOES19-GLM-ssa-EXTENT3-900x540.jpg`
+    : `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/GEOCOLOR/${carimbo}_GOES19-ABI-ssa-GEOCOLOR-900x540.jpg`;
+}
+function atualizarGoes() {
+  const el = $("goes");
+  // imagens saem a cada 10 min (GeoColor em :00/:10…, raios GLM 1 min depois), com atraso de publicação
+  const base = new Date(); base.setUTCSeconds(0, 0);
+  base.setUTCMinutes(Math.floor(base.getUTCMinutes() / 10) * 10);
+  const candidatos = [];
+  for (let volta = 1; volta <= 8; volta++) {
+    const t = new Date(base - volta * 600000);
+    candidatos.push({url: urlGoes(new Date(t.getTime() + 60000), true), t, raios: true});
+    candidatos.push({url: urlGoes(t, false), t, raios: false});
+  }
+  const tentar = i => {
+    if (i >= candidatos.length) {
+      el.innerHTML = `<h2>Raios e nuvens — GOES-19</h2><p class="fraco">Imagem do satélite indisponível agora.</p>`;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const hora = candidatos[i].t.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
+      el.innerHTML = `<h2>Raios e nuvens — GOES-19</h2>` +
+        `<img src="${candidatos[i].url}" alt="América do Sul vista pelo GOES-19" style="width:100%;border-radius:6px">` +
+        `<p>${candidatos[i].raios ? "Pontos coloridos sobre as nuvens são <b>raios</b> detectados pelo sensor GLM. " : ""}` +
+        `Imagem das ${hora} (setor sul da América do Sul, atualiza a cada 10 min). ` +
+        `<span class="fraco">Fonte: NOAA/NESDIS, crédito CIRA/NOAA.</span></p>`;
+    };
+    img.onerror = () => tentar(i + 1);
+    img.src = candidatos[i].url;
+  };
+  tentar(0);
+  setTimeout(atualizarGoes, 600000);
+}
 // ---------- Qualidade do ar e névoa seca (Open-Meteo CAMS, direto no navegador) ----------
 async function atualizarAr() {
   const el = $("ar");
@@ -752,7 +793,7 @@ async function atualizarFrequencias() {
     L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
   } catch (e) {}
 }
-atualizarPistas(); atualizarAlertasInmet(); atualizarFocos(); atualizarFrequencias(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
+atualizarPistas(); atualizarAlertasInmet(); atualizarGoes(); atualizarFocos(); atualizarFrequencias(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
 setInterval(() => { 
 // ---------- Focos de calor NASA FIRMS ----------
 async function atualizarFocos() {
