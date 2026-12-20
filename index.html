@@ -69,6 +69,7 @@
   <h1>Painel Galeão</h1>
   <span class="chip" id="chip-aviao">aviões: <b>…</b></span>
   <span class="chip" id="chip-metar">SBGL: <b>…</b></span>
+  <span class="chip" id="chip-espacial">clima espacial: <b>…</b></span>
   <input id="busca" placeholder="Buscar voo, matrícula…" title="Filtra a lista; Enter busca no mundo todo">
   <button id="btn-windy">Windy</button>
   <button id="btn-radar">Radar de chuva</button>
@@ -78,6 +79,11 @@
 <main>
   <section id="lateral">
     <div id="tempo"><h2>Tempo traduzido — São Gonçalo</h2><p class="fraco">Lendo os modelos ECMWF, GFS e ICON…</p></div>
+    <div id="pistas"><h2>Pistas ao vivo — METAR oficial</h2><p class="fraco">Lendo…</p></div>
+    <div id="alertas-inmet"><h2>Alertas oficiais (INMET)</h2><p class="fraco">Lendo…</p></div>
+    <div id="ar"><h2>Ar e névoa seca</h2><p class="fraco">Lendo…</p></div>
+    <div id="perfil"><h2>Perfil vertical — Galeão</h2><p class="fraco">Lendo…</p></div>
+    <div id="pontualidade"><h2>Pontualidade no Rio — ANAC</h2><p class="fraco">Lendo…</p></div>
     <div id="lista"></div>
   </section>
   <div id="mapa"></div>
@@ -103,7 +109,7 @@
   <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> (redes comunitárias ADS-B) ·
   Rotas: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> ·
   Fotos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">planespotters.net</a> ·
-  Tempo: Windy, Open-Meteo e METAR NOAA ·
+  Tempo: Windy, Open-Meteo, METAR NOAA AWC, alertas INMET, qualidade do ar CAMS, clima espacial NOAA SWPC · Frota e pontualidade: dados abertos ANAC (RAB/VRA) ·
   Silhuetas por tipo: widebody, quadrijato, A320/737, regional, turboélice, helicóptero, executivo, militar, pequeno e genérico · Torre do Galeão 118.000 · Solo 121.650 · Aproximação Rio 119.350 · ATIS 127.600 (só escuta)
 </footer>
 </div>
@@ -348,7 +354,7 @@ async function mostrarDetalhe(hex, forcado) {
   d.innerHTML = `<button class="fechar" onclick="fecharDetalhe()">×</button>
     <h3>${a.voo || a.matricula || hex.toUpperCase()}</h3>
     <div>${a.descricao || a.tipo || ""}${a.matricula ? " · matrícula " + a.matricula : ""}</div>
-    <div id="det-foto"></div><div id="det-rota">Procurando a rota provável…</div>
+    <div id="det-foto"></div><div id="det-rab"></div><div id="det-rota">Procurando a rota provável…</div>
     <div>Altitude: <b>${a.alt === 0 ? "no solo" : fmt(a.alt, " ft") + " (" + fmt(a.alt * 0.3048, " m") + ")"}</b></div>
     <div>Velocidade: <b>${fmt(a.vel ? a.vel * 1.852 : null, " km/h")}</b> (${fmt(a.vel, " kt")})</div>
     <div>Rumo: <b>${fmt(a.rumo, "°")}</b> · Subida/descida: <b>${fmt(a.subida, " ft/min")}</b></div>
@@ -368,6 +374,7 @@ async function mostrarDetalhe(hex, forcado) {
     if (foto) $("det-foto").innerHTML =
       `<img src="${foto.thumbnail_large.src}" alt="Foto da aeronave"><div style="font-size:11px;color:var(--fraco)">Foto: ${foto.photographer} via planespotters.net</div>`;
   } catch (e) {}
+  dossieRab(a.matricula);
 }
 function fecharDetalhe() { $("detalhe").style.display = "none"; selecionado = null; desenharLista(); }
 function seguir(hex) { seguindo = seguindo === hex ? null : hex; mostrarDetalhe(hex); }
@@ -506,7 +513,195 @@ async function atualizarTempo() {
   }
 }
 // ---------- Início ----------
+// ---------- Pistas ao vivo: METAR oficial + vento de proa/cruzado + cabeceira ativa ----------
+const PISTAS = {
+  SBGL: {nome: "Galeão", pistas: [[10, 100, 4000], [28, 280, 4000], [15, 150, 3180], [33, 330, 3180]]},
+  SBRJ: {nome: "Santos Dumont", pistas: [[2, 20, 1323], [20, 200, 1323]]},
+  SBJR: {nome: "Jacarepaguá", pistas: [[3, 26, 900], [21, 206, 900]]},
+  SBSC: {nome: "Santa Cruz", pistas: [[5, 50, 2400], [23, 230, 2400]]},
+};
+function componentes(wdir, wspd, rumoPista) {
+  const d = (wdir - rumoPista) * Math.PI / 180;
+  return {proa: wspd * Math.cos(d), cruzado: Math.abs(wspd * Math.sin(d))};
+}
+async function atualizarPistas() {
+  const el = $("pistas");
+  try {
+    const d = await buscarJSON("data/wx_rj.json?t=" + Date.now());
+    const idadeMin = Math.round((Date.now() - new Date(d.atualizado)) / 60000);
+    let html = `<h2>Pistas ao vivo — METAR oficial</h2>`;
+    for (const m of d.metars) {
+      const info = PISTAS[m.icaoId]; if (!info) continue;
+      const cat = {VFR: "#3ddc84", MVFR: "#4da3ff", IFR: "#ffb020", LIFR: "#ff5252"}[m.fltCat] || "#888";
+      html += `<p><b>${info.nome} (${m.icaoId})</b> <span style="color:${cat}">● ${m.fltCat || ""}</span><br>` +
+        `<span class="fraco">${m.rawOb || ""}</span><br>`;
+      if (typeof m.wdir === "number" && m.wspd != null) {
+        const opcoes = info.pistas.map(([num, rumo, comp]) => {
+          const c = componentes(m.wdir, m.wspd, rumo);
+          const g = m.wgst ? componentes(m.wdir, m.wgst, rumo) : null;
+          return {num, comp, ...c, cruzRaj: g ? g.cruzado : null};
+        }).sort((a, b) => b.proa - a.proa);
+        const melhor = opcoes[0];
+        html += `Vento ${m.wdir}° a ${m.wspd} kt${m.wgst ? " rajadas " + m.wgst : ""}. ` +
+          `Cabeceira favorecida: <b>${String(melhor.num).padStart(2, "0")}</b> ` +
+          `(proa ${melhor.proa.toFixed(0)} kt, cruzado ${melhor.cruzado.toFixed(0)} kt` +
+          `${melhor.cruzRaj ? ", cruzado na rajada " + melhor.cruzRaj.toFixed(0) + " kt" : ""}).`;
+        if (melhor.cruzado >= 15) html += ` <b style="color:#ffb020">Vento cruzado forte.</b>`;
+        if (melhor.proa < -5) html += ` <b style="color:#ffb020">Vento de cauda em todas.</b>`;
+      } else html += `Vento variável/fraco (${m.wspd ?? "—"} kt): qualquer cabeceira serve.`;
+      html += `</p>`;
+    }
+    if (d.sigmets && d.sigmets.length)
+      html += `<p class="fraco">SIGMETs na FIR: ${d.sigmets.length} ativo(s) — fenômeno severo em rota, ver REDEMET.</p>`;
+    html += `<p class="fraco">Coleta de ${idadeMin} min atrás (NOAA AWC via automação). Confira o ATIS antes de qualquer decisão real.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Pistas ao vivo</h2><p class="fraco">METAR oficial indisponível agora.</p>`; }
+}
+// ---------- Alertas oficiais INMET ----------
+let camadaAlertas = null;
+async function atualizarAlertasInmet() {
+  const el = $("alertas-inmet");
+  try {
+    const d = await buscarJSON("data/alertas_inmet_rj.json?t=" + Date.now());
+    if (camadaAlertas) { mapa.removeLayer(camadaAlertas); camadaAlertas = null; }
+    if (!d.alertas.length) {
+      el.innerHTML = `<h2>Alertas oficiais (INMET)</h2><p>Nenhum alerta do INMET cobrindo a região do Rio agora.</p>`;
+      return;
+    }
+    camadaAlertas = L.layerGroup().addTo(mapa);
+    let html = `<h2>Alertas oficiais (INMET)</h2>`;
+    for (const a of d.alertas) {
+      const cor = /grande perigo/i.test(a.severidade || "") ? "#ff5252" :
+                  /perigo/i.test(a.severidade || "") ? "#ff8c42" : "#ffd54f";
+      html += `<p><b style="color:${cor}">${a.descricao || "Aviso"}</b> — ${a.severidade || ""}<br>` +
+        `<span class="fraco">de ${a.data_inicio?.slice(0,10)} ${a.hora_inicio || ""} até ${a.data_fim?.slice(0,10)} ${a.hora_fim || ""}</span><br>` +
+        `${(a.riscos || "").slice(0, 220)}</p>`;
+      try {
+        const geo = JSON.parse(a.poligono);
+        L.geoJSON(geo, {style: {color: cor, weight: 1.5, fillOpacity: 0.08}}).addTo(camadaAlertas);
+      } catch (e) {}
+    }
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Alertas oficiais (INMET)</h2><p class="fraco">Indisponível agora.</p>`; }
+}
+// ---------- Qualidade do ar e névoa seca (Open-Meteo CAMS, direto no navegador) ----------
+async function atualizarAr() {
+  const el = $("ar");
+  const pontos = [["Galeão", -22.81, -43.25], ["São Gonçalo", -22.83, -43.00],
+                  ["Centro", -22.91, -43.21], ["Zona Oeste", -22.94, -43.52],
+                  ["Baixada", -22.76, -43.45], ["Niterói", -22.88, -43.10]];
+  try {
+    const lat = pontos.map(p => p[1]).join(","), lon = pontos.map(p => p[2]).join(",");
+    const d = await buscarJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=pm2_5,us_aqi,aerosol_optical_depth`);
+    const lista = Array.isArray(d) ? d : [d];
+    const classe = aqi => aqi <= 50 ? ["boa", "#3ddc84"] : aqi <= 100 ? ["moderada", "#ffd54f"] :
+                          aqi <= 150 ? ["ruim p/ sensíveis", "#ff8c42"] : ["ruim", "#ff5252"];
+    let html = `<h2>Ar e névoa seca</h2>`;
+    lista.forEach((r, i) => {
+      const c = r.current, [txt, cor] = classe(c.us_aqi ?? 0);
+      html += `<p><b>${pontos[i][0]}</b>: <span style="color:${cor}">AQI ${Math.round(c.us_aqi)} (${txt})</span> · ` +
+        `PM2.5 ${c.pm2_5?.toFixed(0)} µg/m³ · névoa (AOD) ${c.aerosol_optical_depth?.toFixed(2)}</p>`;
+    });
+    html += `<p class="fraco">Modelo europeu CAMS via Open-Meteo. AOD alto = céu leitoso, visibilidade de voo visual pior.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Ar e névoa seca</h2><p class="fraco">Indisponível agora.</p>`; }
+}
+// ---------- Perfil vertical da atmosfera sobre o Galeão ----------
+async function atualizarPerfil() {
+  const el = $("perfil");
+  const niveis = [925, 850, 700, 600, 500, 300, 200];
+  const vars = niveis.flatMap(n => [`wind_speed_${n}hPa`, `wind_direction_${n}hPa`,
+                                    `temperature_${n}hPa`, `geopotential_height_${n}hPa`]).join(",");
+  try {
+    const d = await buscarJSON(`https://api.open-meteo.com/v1/forecast?latitude=-22.81&longitude=-43.25` +
+      `&hourly=${vars}&current=temperature_2m&forecast_days=1&timezone=America%2FSao_Paulo`);
+    const agora = new Date(); let i = d.hourly.time.findIndex(t => new Date(t) > agora);
+    i = Math.max(0, (i === -1 ? d.hourly.time.length : i) - 1);
+    const rotulo = {925: "≈2.500 ft", 850: "≈5.000 ft", 700: "≈10.000 ft", 600: "≈14.000 ft",
+                    500: "FL180", 300: "FL300", 200: "FL390"};
+    let html = `<h2>Perfil vertical — Galeão</h2><table style="width:100%;font-size:13px">` +
+      `<tr><td>Nível</td><td>Vento</td><td>Temp</td></tr>`;
+    let anterior = null, cisalha = [];
+    for (const n of niveis) {
+      const v = d.hourly[`wind_speed_${n}hPa`][i], dir = d.hourly[`wind_direction_${n}hPa`][i];
+      const t = d.hourly[`temperature_${n}hPa`][i];
+      html += `<tr><td>${rotulo[n]}</td><td>${Math.round(dir)}° a ${Math.round(v * 0.54)} kt</td><td>${t.toFixed(0)} °C</td></tr>`;
+      const vetor = [v * Math.sin(dir * Math.PI / 180), v * Math.cos(dir * Math.PI / 180)];
+      if (anterior) {
+        const dv = Math.hypot(vetor[0] - anterior[0], vetor[1] - anterior[1]) * 0.54;
+        if (dv >= 25) cisalha.push(`${rotulo[n]} (Δ${dv.toFixed(0)} kt)`);
+      }
+      anterior = vetor;
+    }
+    html += `</table>`;
+    html += cisalha.length
+      ? `<p><b style="color:#ffb020">Cisalhamento forte entre camadas:</b> ${cisalha.join(", ")} — turbulência possível na subida/descida.</p>`
+      : `<p>Sem cisalhamento forte entre as camadas agora.</p>`;
+    html += `<p class="fraco">Modelo Open-Meteo, hora atual. Vento em altitude é o que empurra o avião em cruzeiro.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Perfil vertical</h2><p class="fraco">Indisponível agora.</p>`; }
+}
+// ---------- Clima espacial (NOAA SWPC) + saúde do rastreio ----------
+async function atualizarEspacial() {
+  const chip = $("chip-espacial");
+  try {
+    const [escalas, kp] = await Promise.all([
+      buscarJSON("https://services.swpc.noaa.gov/products/noaa-scales.json"),
+      buscarJSON("https://services.swpc.noaa.gov/json/planetary_k_index_1m.json")]);
+    const g = escalas["0"]?.G?.Scale ?? "0";
+    const ultimo = kp[kp.length - 1];
+    const kpv = ultimo ? Number(ultimo.kp_index ?? ultimo.Kp ?? 0) : 0;
+    const cor = kpv >= 5 ? "#ff5252" : kpv >= 4 ? "#ffb020" : "#3ddc84";
+    chip.innerHTML = `clima espacial: <b style="color:${cor}">Kp ${kpv.toFixed(1)} · G${g}</b>`;
+    chip.title = kpv >= 5 ? "Tempestade geomagnética: GNSS e rádio HF podem degradar" :
+                 "Calmo: sem impacto esperado em GNSS/rádio";
+  } catch (e) { chip.innerHTML = `clima espacial: <b>—</b>`; }
+}
+// ---------- Pontualidade ANAC (VRA) ----------
+async function atualizarPontualidade() {
+  const el = $("pontualidade");
+  try {
+    const d = await buscarJSON("data/vra_rio.json?t=" + Date.now());
+    const nomes = {GLO: "Gol", TAM: "Latam", AZU: "Azul", ARG: "Aerolíneas", LAN: "Latam Chile",
+                   TAP: "TAP", AAL: "American", UAL: "United", DAL: "Delta", AFR: "Air France",
+                   DLH: "Lufthansa", IBE: "Iberia", KLM: "KLM", BAW: "British", ETD: "Etihad",
+                   QTR: "Qatar", ETH: "Ethiopian", CMP: "Copa", AVA: "Avianca", SKU: "Sky"};
+    let html = `<h2>Pontualidade no Rio — ANAC ${String(d.mes).padStart(2,"0")}/${d.ano}</h2>`;
+    for (const aero of ["SBGL", "SBRJ"]) {
+      const linhas = d.linhas.filter(l => l.aeroporto === aero).slice(0, 5);
+      if (!linhas.length) continue;
+      html += `<p><b>${aero === "SBGL" ? "Galeão" : "Santos Dumont"}</b><br>`;
+      for (const l of linhas) {
+        const pc = (100 * l.cancelados / l.voos).toFixed(1), pa = (100 * l.atraso30 / l.voos).toFixed(1);
+        html += `${nomes[l.companhia] || l.companhia}: ${l.voos} voos · cancelados ${pc}% · atraso +30 min ${pa}%<br>`;
+      }
+      html += `</p>`;
+    }
+    html += `<p class="fraco">Dados abertos ANAC (VRA), mês fechado mais recente.</p>`;
+    el.innerHTML = html;
+  } catch (e) { el.innerHTML = `<h2>Pontualidade (ANAC)</h2><p class="fraco">Indisponível agora.</p>`; }
+}
+// ---------- Dossiê ANAC RAB no detalhe do avião ----------
+let rabCache = null;
+async function dossieRab(matricula) {
+  const el = $("det-rab"); if (!el || !matricula) return;
+  const chave = matricula.replace("-", "").toUpperCase();
+  if (!/^(PR|PP|PT|PS|PU)/.test(chave)) return;
+  try {
+    if (!rabCache) rabCache = (await buscarJSON("data/rab_index.json")).aeronaves;
+    const r = rabCache[chave];
+    if (!r) { el.innerHTML = `<span class="fraco">Sem registro no RAB/ANAC para ${matricula}.</span>`; return; }
+    const [fab, modelo, icao, ano, operador, categoria, operacao] = r;
+    el.innerHTML = `<b>Registro ANAC (RAB):</b> ${fab} ${modelo}${ano ? " (" + ano + ")" : ""}` +
+      `${operador ? "<br>Operador: " + operador : ""}` +
+      `${categoria ? "<br>Categoria: " + categoria : ""}${operacao ? " · " + operacao : ""}`;
+  } catch (e) {}
+}
+
 atualizarAvioes(); atualizarMetar(); atualizarTempo();
+atualizarPistas(); atualizarAlertasInmet(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
+setInterval(() => { atualizarPistas(); atualizarAlertasInmet(); atualizarEspacial(); }, 600000);
+setInterval(() => { atualizarAr(); atualizarPerfil(); }, 1800000);
 setInterval(() => { if (!replayTimer) atualizarAvioes(); }, 10000);
 setInterval(atualizarMetar, 600000);
 setInterval(atualizarTempo, 1800000);
