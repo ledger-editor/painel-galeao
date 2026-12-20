@@ -24,25 +24,27 @@ except Exception as e:
 json.dump({"atualizado": datetime.now(timezone.utc).isoformat(), "frequencias": freq},
           open("data/frequencias_rj.json", "w"), ensure_ascii=False)
 print("frequências:", {k: len(v) for k, v in freq.items()})
-# --- espaço aéreo OpenAIP ---
-chave = os.environ.get("OPENAIP_KEY", "")
-if not chave:
-    print("sem OPENAIP_KEY, pulando espaço aéreo"); raise SystemExit(0)
-# bbox ao redor do Galeão (lon/lat), raio ~100 NM
-url = ("https://api.core.openaip.net/api/airspaces?bbox=-45.0,-24.5,-41.5,-21.1"
-       "&limit=500")
-dados = json.loads(get(url, {"x-openaip-api-key": chave}))
-itens = dados.get("items", dados if isinstance(dados, list) else [])
-features = []
-for a in itens:
-    geo = a.get("geometry")
-    if not geo: continue
-    features.append({"type": "Feature", "geometry": geo, "properties": {
-        "nome": a.get("name"), "tipo": a.get("type"), "classe": a.get("icaoClass"),
-        "teto": (a.get("upperLimit") or {}).get("value"),
-        "teto_unidade": (a.get("upperLimit") or {}).get("unit"),
-        "piso": (a.get("lowerLimit") or {}).get("value"),
-        "piso_unidade": (a.get("lowerLimit") or {}).get("unit")}})
-json.dump({"type": "FeatureCollection", "atualizado": datetime.now(timezone.utc).isoformat(),
-           "features": features}, open("data/espaco_aereo_rj.geojson", "w"), ensure_ascii=False)
-print(len(features), "espaços aéreos")
+# --- espaço aéreo OpenAIP (export público diário, sem chave) ---
+try:
+    dados = json.loads(get("https://storage.openaip.net/openaip-system-exports/br_asp.geojson"))
+    def dentro(geo):
+        def pontos(c):
+            if isinstance(c[0], (int, float)): yield c
+            else:
+                for x in c: yield from pontos(x)
+        return any(-45.0 <= p[0] <= -41.5 and -24.5 <= p[1] <= -21.1
+                   for p in pontos(geo.get("coordinates", [])))
+    features = []
+    for f in dados.get("features", []):
+        if not dentro(f.get("geometry") or {}): continue
+        p = f.get("properties", {})
+        features.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+            "nome": p.get("name"), "tipo": p.get("type"), "classe": p.get("icaoClass"),
+            "teto": (p.get("upperLimit") or {}).get("value"),
+            "piso": (p.get("lowerLimit") or {}).get("value")}})
+    json.dump({"type": "FeatureCollection",
+               "atualizado": datetime.now(timezone.utc).isoformat(), "features": features},
+              open("data/espaco_aereo_rj.geojson", "w"), ensure_ascii=False)
+    print(len(features), "espaços aéreos no raio do Rio")
+except Exception as e:
+    print("OpenAIP export falhou (mantém anterior):", e)
