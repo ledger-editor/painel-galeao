@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1420">
+<title>Painel Galeão — aviões, navios e tempo</title>
+<meta name="description" content="Aviões ao vivo ao redor do Galeão, navios na Baía de Guanabara, Windy e previsão do tempo traduzida para linguagem simples.">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--fundo:#0d1420;--painel:#131e2e;--borda:#24334a;--texto:#e8eef6;--fraco:#93a5bc;
+        --verde:#3ddc84;--ambar:#ffb74d;--vermelho:#ff6b6b;--azul:#4da3ff}
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #app{display:flex;flex-direction:column;height:100dvh}
+  header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--painel);
+    border-bottom:1px solid var(--borda);flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;white-space:nowrap}
+  .chip{background:#1a2940;border:1px solid var(--borda);border-radius:999px;padding:3px 10px;
+    font-size:12.5px;color:var(--fraco);white-space:nowrap}
+  .chip b{color:var(--texto)}
+  button{background:#1a2940;color:var(--texto);border:1px solid var(--borda);border-radius:8px;
+    padding:6px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--azul)} button.ativo{background:var(--azul);color:#06121f;font-weight:600}
+  #busca{background:#0d1726;color:var(--texto);border:1px solid var(--borda);border-radius:8px;
+    padding:6px 10px;font-size:13px;width:170px}
+  main{flex:1;display:flex;min-height:0;position:relative}
+  #lateral{width:340px;flex:none;background:var(--painel);border-right:1px solid var(--borda);
+    display:flex;flex-direction:column;min-height:0}
+  #tempo{padding:10px 12px;border-bottom:1px solid var(--borda);font-size:13.5px;line-height:1.45;
+    overflow-y:auto;max-height:44%}
+  #tempo h2{font-size:13px;margin:0 0 6px;color:var(--azul);text-transform:uppercase;letter-spacing:.06em}
+  #tempo p{margin:4px 0} #tempo .fraco{color:var(--fraco);font-size:12px}
+  #lista{flex:1;overflow-y:auto;min-height:0}
+  .item{padding:8px 12px;border-bottom:1px solid #1b2940;cursor:pointer}
+  .item:hover{background:#182740} .item.sel{background:#1d3355}
+  .item .linha1{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
+  .item .linha2{color:var(--fraco);font-size:12.5px;margin-top:2px}
+  .perto{color:var(--verde)} .emerg{color:var(--vermelho);font-weight:700}
+  #mapa{flex:1;min-width:0;background:#0a101a}
+  #detalhe{position:absolute;right:12px;bottom:12px;width:330px;max-width:calc(100% - 24px);
+    background:rgba(19,30,46,.97);border:1px solid var(--borda);border-radius:12px;padding:12px;
+    display:none;z-index:1200;font-size:13.5px;line-height:1.5;max-height:82%;overflow-y:auto}
+  #detalhe h3{margin:0 24px 4px 0;font-size:16px}
+  #detalhe img{width:100%;border-radius:8px;margin:6px 0}
+  #detalhe .fechar{position:absolute;top:6px;right:8px;background:none;border:0;font-size:18px;color:var(--fraco)}
+  #windy{position:absolute;inset:0 0 0 auto;width:min(760px,100%);z-index:1100;display:none;
+    background:var(--painel);border-left:1px solid var(--borda);flex-direction:column}
+  #windy .barra{display:flex;gap:6px;padding:8px;flex-wrap:wrap;align-items:center}
+  #windy iframe{flex:1;border:0;width:100%}
+  footer{padding:5px 12px;font-size:11.5px;color:var(--fraco);background:var(--painel);
+    border-top:1px solid var(--borda)}
+  footer a{color:var(--azul)}
+  .marcador{background:none;border:0}
+  @media(max-width:800px){
+    main{flex-direction:column}
+    #mapa{order:-1;height:52%;flex:none}
+    #lateral{width:100%;flex:1;border-right:0;border-top:1px solid var(--borda)}
+    #tempo{max-height:46%}
+    #detalhe{left:8px;right:8px;bottom:8px;width:auto}
+    header h1{font-size:15px} #busca{width:130px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Painel Galeão</h1>
+  <span class="chip" id="chip-aviao">aviões: <b>…</b></span>
+  <span class="chip" id="chip-navio">navios: <b>…</b></span>
+  <span class="chip" id="chip-metar">SBGL: <b>…</b></span>
+  <input id="busca" placeholder="Buscar voo, matrícula…" title="Filtra a lista; Enter busca no mundo todo">
+  <button id="btn-windy">Windy</button>
+  <button id="btn-radar">Radar de chuva</button>
+  <button id="btn-alerta" title="Avisar quando um avião passar a menos de 8 km da referência">Alertas</button>
+  <button id="btn-replay">Replay</button>
+</header>
+<main>
+  <section id="lateral">
+    <div id="tempo"><h2>Tempo traduzido — São Gonçalo</h2><p class="fraco">Lendo os modelos ECMWF, GFS e ICON…</p></div>
+    <div id="lista"></div>
+  </section>
+  <div id="mapa"></div>
+  <div id="detalhe"></div>
+  <div id="windy">
+    <div class="barra">
+      <b>Windy</b>
+      <button data-camada="wind">Vento</button>
+      <button data-camada="rain">Chuva</button>
+      <button data-camada="radar">Radar</button>
+      <button data-camada="temp">Temperatura</button>
+      <button data-camada="clouds">Nuvens</button>
+      <button data-camada="waves">Ondas</button>
+      <button data-camada="pressure">Pressão</button>
+      <button id="fechar-windy" style="margin-left:auto">Fechar</button>
+    </div>
+    <iframe id="windy-frame" title="Windy"></iframe>
+  </div>
+</main>
+<footer>
+  Aviões: <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a>,
+  <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> e
+  <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> (redes comunitárias ADS-B) ·
+  Rotas: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> ·
+  Fotos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">planespotters.net</a> ·
+  Navios: AIS via aisstream.io · Tempo: Windy, Open-Meteo e METAR NOAA ·
+  Torre do Galeão 118.000 · Solo 121.650 · Aproximação Rio 119.350 · ATIS 127.600 (só escuta)
+</footer>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+// Referência genérica: Coelho, São Gonçalo (sem endereço exato).
+const REF = {lat: -22.83, lon: -43.00};
+const CENTRO = {lat: -22.81, lon: -43.25}; // Galeão
+const RAIO_NM = 100;
+const PROXY = ""; // URL do Cloudflare Worker (ver worker/), opcional
+
+const $ = id => document.getElementById(id);
+const mapa = L.map("mapa").setView([CENTRO.lat, CENTRO.lon], 9);
+const camadasBase = {
+  "Escuro": L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    {attribution: "© OpenStreetMap © CARTO", maxZoom: 19}),
+  "Ruas": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {attribution: "© OpenStreetMap", maxZoom: 19}),
+  "Satélite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {attribution: "Esri World Imagery", maxZoom: 18}),
+};
+camadasBase["Escuro"].addTo(mapa);
+L.control.layers(camadasBase, null, {position: "topright"}).addTo(mapa);
+L.marker([REF.lat, REF.lon]).addTo(mapa).bindPopup("Referência — Coelho, São Gonçalo");
+L.marker([CENTRO.lat, CENTRO.lon]).addTo(mapa).bindPopup("Galeão (SBGL) — torre 118.000 MHz");
+[10000, 25000].forEach(r => L.circle([REF.lat, REF.lon], {radius: r, color: "#4da3ff",
+  weight: 1, dashArray: "4 6", fill: false}).addTo(mapa));
+
+function distanciaKm(a, b, c, d) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const h = Math.sin(rad(c - a) / 2) ** 2 +
+    Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(rad(d - b) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmt = (v, suf = "") => v == null ? "—" : `${Math.round(v).toLocaleString("pt-BR")}${suf}`;
+function icone(rumo, cor, forma) {
+  const svg = forma === "navio"
+    ? `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${rumo || 0}deg)"><path d="M12 2 L17 20 L12 16 L7 20 Z" fill="${cor}" stroke="#06121f"/></svg>`
+    : `<svg width="26" height="26" viewBox="0 0 24 24" style="transform:rotate(${(rumo || 0) - 45}deg)"><path d="M21 3 L10.5 10.5 M21 3 L14 21 L10.5 10.5 L3 14 Z" fill="${cor}" stroke="#06121f" stroke-width="1"/></svg>`;
+  return L.divIcon({className: "marcador", html: svg, iconSize: [26, 26], iconAnchor: [13, 13]});
+}
+// ---------- Aviões ----------
+let avioes = [], marcadores = {}, trilhas = {}, selecionado = null, seguindo = null;
+let alertasLigados = false, alertados = new Set();
+const historicoLocal = JSON.parse(localStorage.getItem("pg_hist") || "[]");
+
+async function buscarJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function fonteAvioes() {
+  const urls = [];
+  if (PROXY) urls.push(`${PROXY}/v2/point/${CENTRO.lat}/${CENTRO.lon}/${RAIO_NM}`);
+  urls.push(`https://api.airplanes.live/v2/point/${CENTRO.lat}/${CENTRO.lon}/${RAIO_NM}`);
+  urls.push(`https://api.adsb.lol/v2/lat/${CENTRO.lat}/lon/${CENTRO.lon}/dist/${RAIO_NM}`);
+  urls.push(`https://opendata.adsb.fi/api/v3/lat/${CENTRO.lat}/lon/${CENTRO.lon}/dist/${RAIO_NM}`);
+  for (const u of urls) {
+    try {
+      const d = await buscarJSON(u);
+      const lista = d.ac || d.aircraft || [];
+      if (lista.length) return lista;
+    } catch (e) { /* tenta a próxima fonte */ }
+  }
+  return [];
+}
+function normalizar(a) {
+  return {
+    hex: (a.hex || "").toLowerCase(), voo: (a.flight || "").trim(),
+    matricula: a.r || "", tipo: a.t || "", descricao: a.desc || "",
+    lat: a.lat, lon: a.lon,
+    alt: a.alt_baro === "ground" ? 0 : a.alt_baro,
+    vel: a.gs, rumo: a.track, subida: a.baro_rate,
+    squawk: a.squawk || "", militar: !!(a.dbFlags & 1),
+  };
+}
+async function atualizarAvioes() {
+  const brutos = await fonteAvioes();
+  avioes = brutos.map(normalizar).filter(a => a.lat != null)
+    .map(a => ({...a, dist: distanciaKm(REF.lat, REF.lon, a.lat, a.lon)}))
+    .sort((x, y) => x.dist - y.dist);
+  $("chip-aviao").innerHTML = `aviões: <b>${avioes.length}</b>`;
+  const vivos = new Set();
+  const agora = Date.now();
+  for (const a of avioes) {
+    vivos.add(a.hex);
+    const cor = ["7500","7600","7700"].includes(a.squawk) ? "#ff6b6b"
+      : a.dist < 15 ? "#3ddc84" : "#ffb74d";
+    if (!marcadores[a.hex]) {
+      marcadores[a.hex] = L.marker([a.lat, a.lon]).addTo(mapa)
+        .on("click", () => mostrarDetalhe(a.hex));
+      trilhas[a.hex] = L.polyline([], {color: cor, weight: 2, opacity: .7}).addTo(mapa);
+    }
+    marcadores[a.hex].setLatLng([a.lat, a.lon]).setIcon(icone(a.rumo, cor));
+    trilhas[a.hex].addLatLng([a.lat, a.lon]);
+    if (alertasLigados && a.dist < 8 && !alertados.has(a.hex)) {
+      alertados.add(a.hex);
+      if (Notification.permission === "granted")
+        new Notification("Avião perto da referência",
+          {body: `${a.voo || a.matricula || a.hex} a ${a.dist.toFixed(1)} km, ${fmt(a.alt, " ft")}`});
+    }
+  }
+  for (const hex of Object.keys(marcadores)) if (!vivos.has(hex)) {
+    mapa.removeLayer(marcadores[hex]); mapa.removeLayer(trilhas[hex]);
+    delete marcadores[hex]; delete trilhas[hex]; alertados.delete(hex);
+  }
+  // histórico local (para replay), no máximo 1 ponto a cada 30 s por avião
+  const ultimo = historicoLocal[historicoLocal.length - 1];
+  if (!ultimo || agora - ultimo.ts > 30000) {
+    historicoLocal.push({ts: agora, avioes: avioes.map(a =>
+      [a.hex, a.voo, +a.lat.toFixed(4), +a.lon.toFixed(4), a.alt || 0, a.rumo || 0])});
+    while (historicoLocal.length > 720) historicoLocal.shift(); // ~6 h
+    try { localStorage.setItem("pg_hist", JSON.stringify(historicoLocal)); } catch (e) {}
+  }
+  if (seguindo) {
+    const a = avioes.find(x => x.hex === seguindo);
+    if (a) mapa.panTo([a.lat, a.lon]);
+  }
+  desenharLista();
+}
+function desenharLista() {
+  const termo = $("busca").value.trim().toLowerCase();
+  const lista = avioes.filter(a => !termo ||
+    `${a.voo} ${a.matricula} ${a.tipo} ${a.descricao}`.toLowerCase().includes(termo));
+  $("lista").innerHTML = lista.map(a => `
+    <div class="item ${a.hex === selecionado ? "sel" : ""}" onclick="mostrarDetalhe('${a.hex}')">
+      <div class="linha1"><span>${a.voo || a.matricula || a.hex.toUpperCase()}
+        ${a.militar ? "· militar" : ""}
+        ${["7500","7600","7700"].includes(a.squawk) ? `<span class="emerg">squawk ${a.squawk}</span>` : ""}</span>
+        <span class="${a.dist < 15 ? "perto" : ""}">${a.dist.toFixed(1)} km</span></div>
+      <div class="linha2">${a.descricao || a.tipo || "tipo desconhecido"}${a.matricula ? " · " + a.matricula : ""}
+        · ${a.alt === 0 ? "no solo" : fmt(a.alt, " ft")} · ${fmt(a.vel ? a.vel * 1.852 : null, " km/h")}</div>
+    </div>`).join("") ||
+    `<div class="item">Nenhum avião recebido agora. A cobertura gratuita no Rio é parcial; tente de novo em instantes.</div>`;
+}
+$("busca").addEventListener("input", desenharLista);
+$("busca").addEventListener("keydown", async e => {
+  if (e.key !== "Enter") return;
+  const q = $("busca").value.trim().toUpperCase();
+  if (!q) return;
+  for (const caminho of [`callsign/${q}`, `reg/${q}`, `hex/${q.toLowerCase()}`]) {
+    try {
+      const d = await buscarJSON(`https://api.airplanes.live/v2/${caminho}`);
+      const lista = (d.ac || []).map(normalizar).filter(a => a.lat != null);
+      if (lista.length) {
+        const a = lista[0];
+        mapa.setView([a.lat, a.lon], 8);
+        avioes = [{...a, dist: distanciaKm(REF.lat, REF.lon, a.lat, a.lon)}];
+        mostrarDetalhe(a.hex, a);
+        return;
+      }
+    } catch (err) {}
+  }
+  alert("Não encontrei esse voo/matrícula voando agora nas redes gratuitas.");
+});
+async function mostrarDetalhe(hex, forcado) {
+  const a = forcado || avioes.find(x => x.hex === hex);
+  if (!a) return;
+  selecionado = hex; desenharLista();
+  const d = $("detalhe");
+  d.style.display = "block";
+  d.innerHTML = `<button class="fechar" onclick="fecharDetalhe()">×</button>
+    <h3>${a.voo || a.matricula || hex.toUpperCase()}</h3>
+    <div>${a.descricao || a.tipo || ""}${a.matricula ? " · matrícula " + a.matricula : ""}</div>
+    <div id="det-foto"></div><div id="det-rota">Procurando a rota provável…</div>
+    <div>Altitude: <b>${a.alt === 0 ? "no solo" : fmt(a.alt, " ft") + " (" + fmt(a.alt * 0.3048, " m") + ")"}</b></div>
+    <div>Velocidade: <b>${fmt(a.vel ? a.vel * 1.852 : null, " km/h")}</b> (${fmt(a.vel, " kt")})</div>
+    <div>Rumo: <b>${fmt(a.rumo, "°")}</b> · Subida/descida: <b>${fmt(a.subida, " ft/min")}</b></div>
+    <div>Distância da referência: <b>${(a.dist ?? distanciaKm(REF.lat, REF.lon, a.lat, a.lon)).toFixed(1)} km</b></div>
+    <div>Squawk: <b>${a.squawk || "—"}</b>${a.militar ? " · militar" : ""}</div>
+    <p><button onclick="seguir('${hex}')">${seguindo === hex ? "Parar de seguir" : "Seguir no mapa"}</button></p>`;
+  try {
+    const r = await buscarJSON(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(a.voo)}`);
+    const rota = r.response && r.response.flightroute;
+    $("det-rota").innerHTML = rota
+      ? `Rota provável: <b>${rota.origin.iata_code} (${rota.origin.municipality}) → ${rota.destination.iata_code} (${rota.destination.municipality})</b>${rota.airline ? " · " + rota.airline.name : ""}`
+      : "Rota não identificada para este indicativo.";
+  } catch (e) { $("det-rota").textContent = "Rota indisponível agora."; }
+  try {
+    const f = await buscarJSON(`https://api.planespotters.net/pub/photos/hex/${hex}`);
+    const foto = f.photos && f.photos[0];
+    if (foto) $("det-foto").innerHTML =
+      `<img src="${foto.thumbnail_large.src}" alt="Foto da aeronave"><div style="font-size:11px;color:var(--fraco)">Foto: ${foto.photographer} via planespotters.net</div>`;
+  } catch (e) {}
+}
+function fecharDetalhe() { $("detalhe").style.display = "none"; selecionado = null; desenharLista(); }
+function seguir(hex) { seguindo = seguindo === hex ? null : hex; mostrarDetalhe(hex); }
+$("btn-alerta").onclick = async () => {
+  if (!alertasLigados && "Notification" in window) await Notification.requestPermission();
+  alertasLigados = !alertasLigados;
+  $("btn-alerta").classList.toggle("ativo", alertasLigados);
+};
+let replayTimer = null;
+$("btn-replay").onclick = () => {
+  if (replayTimer) { clearInterval(replayTimer); replayTimer = null;
+    $("btn-replay").classList.remove("ativo"); atualizarAvioes(); return; }
+  if (historicoLocal.length < 2) { alert("Ainda não há histórico gravado neste navegador. Deixe o painel aberto um tempo e tente de novo."); return; }
+  $("btn-replay").classList.add("ativo");
+  let i = 0;
+  const camada = L.layerGroup().addTo(mapa);
+  replayTimer = setInterval(() => {
+    camada.clearLayers();
+    const quadro = historicoLocal[i];
+    for (const [hex, voo, lat, lon, alt, rumo] of quadro.avioes)
+      L.marker([lat, lon], {icon: icone(rumo, "#4da3ff")}).addTo(camada)
+        .bindTooltip(`${voo || hex} · ${fmt(alt, " ft")}`);
+    $("chip-aviao").innerHTML = `replay: <b>${new Date(quadro.ts).toLocaleTimeString("pt-BR")}</b>`;
+    i = (i + 1) % historicoLocal.length;
+    if (i === 0) { clearInterval(replayTimer); replayTimer = null;
+      mapa.removeLayer(camada); $("btn-replay").classList.remove("ativo"); atualizarAvioes(); }
+  }, 400);
+};
+// ---------- Navios (snapshot coletado pelo GitHub Actions) ----------
+let marcNavios = {};
+async function atualizarNavios() {
+  try {
+    const d = await buscarJSON("data/navios.json?t=" + Date.now());
+    const navios = d.navios || [];
+    $("chip-navio").innerHTML = `navios: <b>${navios.length}</b>` +
+      (d.atualizado ? ` <span title="Última coleta">(${new Date(d.atualizado).toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"})})</span>` : "");
+    const vivos = new Set();
+    for (const n of navios) {
+      vivos.add(n.mmsi);
+      if (!marcNavios[n.mmsi])
+        marcNavios[n.mmsi] = L.marker([n.lat, n.lon]).addTo(mapa);
+      marcNavios[n.mmsi].setLatLng([n.lat, n.lon]).setIcon(icone(n.rumo, "#4da3ff", "navio"))
+        .bindPopup(`<b>${n.nome || "Navio " + n.mmsi}</b><br>` +
+          `${n.tipo ? n.tipo + "<br>" : ""}Velocidade: ${n.vel != null ? n.vel.toFixed(1) + " kt" : "—"}` +
+          `${n.destino ? "<br>Destino declarado: " + n.destino : ""}` +
+          `<br>MMSI ${n.mmsi}`);
+    }
+    for (const m of Object.keys(marcNavios)) if (!vivos.has(+m) && !vivos.has(m)) {
+      mapa.removeLayer(marcNavios[m]); delete marcNavios[m];
+    }
+  } catch (e) { $("chip-navio").innerHTML = "navios: <b>sem coleta</b>"; }
+}
+// ---------- Windy e radar ----------
+function windyURL(camada) {
+  return `https://embed.windy.com/embed2.html?lat=${CENTRO.lat}&lon=${CENTRO.lon}` +
+    `&detailLat=${REF.lat}&detailLon=${REF.lon}&zoom=9&level=surface&overlay=${camada}` +
+    `&product=ecmwf&menu=&message=&marker=true&calendar=now&pressure=&type=map` +
+    `&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
+}
+$("btn-windy").onclick = () => {
+  const w = $("windy");
+  const abrir = w.style.display !== "flex";
+  w.style.display = abrir ? "flex" : "none";
+  if (abrir && !$("windy-frame").src) $("windy-frame").src = windyURL("wind");
+};
+$("fechar-windy").onclick = () => $("windy").style.display = "none";
+document.querySelectorAll("#windy [data-camada]").forEach(b =>
+  b.onclick = () => $("windy-frame").src = windyURL(b.dataset.camada));
+let camadaRadar = null;
+$("btn-radar").onclick = async () => {
+  if (camadaRadar) { mapa.removeLayer(camadaRadar); camadaRadar = null;
+    $("btn-radar").classList.remove("ativo"); return; }
+  try {
+    const d = await buscarJSON("https://api.rainviewer.com/public/weather-maps.json");
+    const quadros = d.radar.past;
+    const ultimo = quadros[quadros.length - 1];
+    camadaRadar = L.tileLayer(`${d.host}${ultimo.path}/256/{z}/{x}/{y}/2/1_1.png`,
+      {opacity: .65, attribution: "RainViewer"}).addTo(mapa);
+    $("btn-radar").classList.add("ativo");
+  } catch (e) { alert("Radar de chuva indisponível agora."); }
+};
+// ---------- METAR ----------
+async function atualizarMetar() {
+  try {
+    const d = await buscarJSON("https://aviationweather.gov/api/data/metar?ids=SBGL,SBRJ&format=json");
+    const g = d.find(m => m.icaoId === "SBGL");
+    if (g) $("chip-metar").innerHTML =
+      `SBGL: <b>${g.temp}°C · vento ${g.wdir || 0}°/${g.wspd} kt · QNH ${g.altim}</b>`;
+  } catch (e) { $("chip-metar").innerHTML = "SBGL: <b>—</b>"; }
+}
+// ---------- Tempo traduzido ----------
+function classeChuva(mm) {
+  if (mm < 0.5) return "praticamente nada";
+  if (mm < 5) return "chuva fraca";
+  if (mm < 15) return "chuva moderada";
+  if (mm < 30) return "chuva forte";
+  return "chuva muito forte, com risco de alagamento";
+}
+async function atualizarTempo() {
+  const modelos = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"];
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + REF.lat +
+    "&longitude=" + REF.lon + "&timezone=America%2FSao_Paulo&forecast_days=7" +
+    "&models=" + modelos.join(",") +
+    "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation," +
+    "precipitation_probability,wind_gusts_10m,cape,surface_pressure" +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max";
+  try {
+    const d = await buscarJSON(url);
+    const h = d.hourly, agora = new Date();
+    let i0 = h.time.findIndex(t => new Date(t) >= agora);
+    if (i0 < 0) i0 = 0;
+    const fatia = (campo, modelo) => (h[`${campo}_${modelo}`] || []).slice(i0, i0 + 24);
+    const soma = arr => arr.reduce((s, v) => s + (v || 0), 0);
+    const totais = modelos.map(m => soma(fatia("precipitation", m)));
+    const chuva = totais[0];
+    const prob = Math.max(...fatia("precipitation_probability", modelos[0]).map(v => v || 0), 0);
+    const cape = Math.max(...fatia("cape", modelos[0]).map(v => v || 0), 0);
+    const tmax = Math.max(...fatia("temperature_2m", modelos[0]));
+    const sens = Math.max(...fatia("apparent_temperature", modelos[0]));
+    const orvalho = Math.max(...fatia("dew_point_2m", modelos[0]));
+    const rajada = Math.max(...fatia("wind_gusts_10m", modelos[0]).map(v => v || 0), 0);
+    const pressao = fatia("surface_pressure", modelos[0]);
+    const tend = pressao.length > 12 ? pressao[12] - pressao[0] : 0;
+    const espalha = Math.max(...totais) - Math.min(...totais);
+    const concordam = espalha < Math.max(3, chuva * 0.8);
+    // melhor janela seca
+    const prec = fatia("precipitation", modelos[0]);
+    let melhor = [0, 0], atual = [0, 0];
+    prec.forEach((v, i) => {
+      if ((v || 0) < 0.1) { if (atual[1] === 0) atual[0] = i; atual[1]++;
+        if (atual[1] > melhor[1]) melhor = [...atual]; }
+      else atual = [i + 1, 0];
+    });
+    const hora = i => h.time[i0 + i].slice(11, 16);
+    const dias = d.daily.time.map((t, i) => {
+      const nome = new Date(t + "T12:00").toLocaleDateString("pt-BR", {weekday: "short", day: "2-digit", month: "2-digit"});
+      const mm = d.daily[`precipitation_sum_${modelos[0]}`][i] || 0;
+      return `${nome}: ${Math.round(d.daily[`temperature_2m_min_${modelos[0]}`][i])}–${Math.round(d.daily[`temperature_2m_max_${modelos[0]}`][i])}°C, ${classeChuva(mm)} (${mm.toFixed(1)} mm)`;
+    });
+    $("tempo").innerHTML = `<h2>Tempo traduzido — São Gonçalo</h2>
+      <p>Nas próximas 24 h: <b>${classeChuva(chuva)}</b> — ${chuva.toFixed(1)} mm no modelo europeu,
+      chance máxima de <b>${Math.round(prob)}%</b>.</p>
+      <p>${concordam
+        ? `Os três modelos <b>concordam</b> (ECMWF ${totais[0].toFixed(1)} · GFS ${totais[1].toFixed(1)} · ICON ${totais[2].toFixed(1)} mm): previsão mais confiável.`
+        : `Os modelos <b>brigam</b> (ECMWF ${totais[0].toFixed(1)} · GFS ${totais[1].toFixed(1)} · ICON ${totais[2].toFixed(1)} mm): trate o número com desconfiança e olhe o radar antes de sair.`}</p>
+      <p>${cape > 2500 ? "Ar muito instável: se chover, vem pancada forte com trovão."
+        : cape > 1000 ? "Instabilidade moderada: pancada isolada é possível."
+        : "Ar estável: trovão é improvável."}</p>
+      <p>Máxima de <b>${Math.round(tmax)}°C</b>, sensação de até <b>${Math.round(sens)}°C</b>${orvalho > 22 ? ", tempo abafado" : ""}.
+      Rajadas de até <b>${Math.round(rajada)} km/h</b>${rajada > 50 ? " — vento forte, cuidado com objetos soltos" : rajada > 30 ? " — vento perceptível" : " — vento fraco"}.</p>
+      <p>Pressão ${tend < -2 ? "caindo: tempo mudando, tendência de piorar" : tend > 2 ? "subindo: tempo assentando" : "estável"}.</p>
+      ${melhor[1] >= 3 ? `<p>Melhor janela seca: <b>${hora(melhor[0])} às ${hora(Math.min(melhor[0] + melhor[1], 23))}</b>.</p>` : ""}
+      <p class="fraco">${dias.join("<br>")}</p>
+      <p class="fraco">Tradução por regras a partir de ECMWF/GFS/ICON via Open-Meteo. Antes de sair, confirme no radar/Windy.</p>`;
+  } catch (e) {
+    $("tempo").innerHTML = "<h2>Tempo traduzido</h2><p class='fraco'>Modelos indisponíveis agora; use o botão Windy.</p>";
+  }
+}
+// ---------- Início ----------
+atualizarAvioes(); atualizarNavios(); atualizarMetar(); atualizarTempo();
+setInterval(() => { if (!replayTimer) atualizarAvioes(); }, 10000);
+setInterval(atualizarNavios, 300000);
+setInterval(atualizarMetar, 600000);
+setInterval(atualizarTempo, 1800000);
+</script>
+</body>
+</html>
