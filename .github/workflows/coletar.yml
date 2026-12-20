@@ -1,0 +1,37 @@
+name: Coletar dados
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Coletar avioes (reserva, fontes sem CORS)
+        run: python3 scripts/coletar_avioes.py
+      - name: Coletar METAR e SIGMET (NOAA AWC)
+        run: python3 scripts/coletar_wx.py
+      - name: Coletar alertas INMET
+        run: python3 scripts/coletar_inmet.py
+      - name: Coletar ANAC RAB e VRA (semanal)
+        if: github.event.schedule == '23 5 * * 1' || github.event_name == 'workflow_dispatch'
+        run: python3 scripts/coletar_anac.py
+      - name: Coletar focos de calor NASA FIRMS
+        env:
+          FIRMS_KEY: ${{ secrets.FIRMS_KEY }}
+        run: python3 scripts/coletar_focos.py
+      - name: Coletar espaco aereo OpenAIP e frequencias
+        env:
+          OPENAIP_KEY: ${{ secrets.OPENAIP_KEY }}
+        run: python3 scripts/coletar_espaco.py
+      - name: Publicar snapshots
+        run: |
+          git config user.name "ledger-editor"
+          git config user.email "ledger-editor@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Snapshots automaticos"
+          git push
