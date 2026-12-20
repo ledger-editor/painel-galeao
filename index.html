@@ -9,10 +9,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root{--fundo:#0d1420;--painel:#131e2e;--borda:#24334a;--texto:#e8eef6;--fraco:#93a5bc;
+  :root{color-scheme:dark;--fundo:#0d1420;--painel:#131e2e;--borda:#24334a;--texto:#e8eef6;--fraco:#a8b8cd;
         --verde:#3ddc84;--ambar:#ffb74d;--vermelho:#ff6b6b;--azul:#4da3ff}
   *{box-sizing:border-box} html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
   #app{display:flex;flex-direction:column;height:100dvh}
   header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--painel);
     border-bottom:1px solid var(--borda);flex-wrap:wrap}
@@ -22,18 +22,19 @@
   .chip b{color:var(--texto)}
   button{background:#1a2940;color:var(--texto);border:1px solid var(--borda);border-radius:8px;
     padding:6px 12px;font-size:13px;cursor:pointer}
-  button:hover{border-color:var(--azul)} button.ativo{background:var(--azul);color:#06121f;font-weight:600}
+  @media(hover:hover) and (pointer:fine){button:hover{border-color:var(--azul)}.item:hover{background:#182740}}
+  :focus-visible{outline:2px solid var(--azul);outline-offset:2px} button.ativo{background:var(--azul);color:#06121f;font-weight:600}
   #busca{background:#0d1726;color:var(--texto);border:1px solid var(--borda);border-radius:8px;
-    padding:6px 10px;font-size:13px;width:170px}
+    padding:8px 10px;font-size:16px;width:210px}
   main{flex:1;display:flex;min-height:0;position:relative}
   #lateral{width:340px;flex:none;background:var(--painel);border-right:1px solid var(--borda);
     overflow-y:auto;min-height:0}
-  #lateral>div{padding:10px 12px;border-bottom:1px solid var(--borda);font-size:13.5px;line-height:1.5}
-  #lateral h2{font-size:13px;margin:0 0 6px;color:var(--azul);text-transform:uppercase;letter-spacing:.06em}
+  #lateral>div{padding:12px;border-bottom:1px solid var(--borda);font-size:15px;line-height:1.55}
+  #lateral h2{font-size:18px;margin:0 0 8px;color:var(--texto);font-weight:700}
   #lateral p{margin:4px 0} #lateral .fraco{color:var(--fraco);font-size:12px}
   #lista{padding:0!important}
   .item{padding:8px 12px;border-bottom:1px solid #1b2940;cursor:pointer}
-  .item:hover{background:#182740} .item.sel{background:#1d3355}
+  .item.sel{background:#1d3355}
   .item .linha1{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
   .item .linha2{color:var(--fraco);font-size:12.5px;margin-top:2px}
   .perto{color:var(--verde)} .emerg{color:var(--vermelho);font-weight:700}
@@ -52,37 +53,53 @@
     border-top:1px solid var(--borda)}
   footer a{color:var(--azul)}
   .marcador{background:none;border:0}
+  #abas{display:flex;gap:6px;padding:8px 12px;background:var(--painel);border-bottom:1px solid var(--borda);position:sticky;top:0;z-index:5}
+  #abas button{flex:1;padding:9px 4px;font-size:14px}
+  #abas button.ativo{background:var(--azul);color:#06121f;font-weight:700}
+  details summary{cursor:pointer;font-weight:600;padding:4px 0}
+  .carimbo{color:var(--fraco);font-size:12px}
+  .aviso-velho{background:#3a2b12;border:1px solid var(--ambar);border-radius:8px;padding:6px 10px}
   @media(max-width:800px){
     main{flex-direction:column}
-    #mapa{order:-1;height:52%;flex:none}
+    header{gap:6px}
+    header .faixa{display:flex;gap:6px;overflow-x:auto;width:100%;padding-bottom:2px;scrollbar-width:none}
+    #mapa{order:-1;height:clamp(260px,44dvh,420px);flex:none}
     #lateral{width:100%;flex:1;border-right:0;border-top:1px solid var(--borda)}
-    #detalhe{left:8px;right:8px;bottom:8px;width:auto}
+    #detalhe{left:8px;right:8px;bottom:8px;width:auto;max-height:48dvh;overscroll-behavior:contain;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
     header h1{font-size:15px} #busca{width:130px}
   }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
 <header>
   <h1>Painel Galeão</h1>
+  <button id="btn-windy">Abrir Windy ↗</button>
+  <button id="btn-radar" aria-pressed="false">Chuva no mapa</button>
+  <button id="btn-alerta" aria-pressed="false" title="Avisar quando um avião passar a menos de 8 km da referência">Alertas</button>
+  <button id="btn-replay" aria-pressed="false">Rever tráfego</button>
+  <div class="faixa">
+  <input id="busca" placeholder="Filtrar voo (ex.: TAM) · Enter busca no mundo" title="Filtra a lista; Enter busca no mundo todo">
   <span class="chip" id="chip-aviao">aviões: <b>…</b></span>
   <span class="chip" id="chip-metar">SBGL: <b>…</b></span>
-  <span class="chip" id="chip-espacial">clima espacial: <b>…</b></span>
-  <input id="busca" placeholder="Buscar voo, matrícula…" title="Filtra a lista; Enter busca no mundo todo">
-  <button id="btn-windy">Windy</button>
-  <button id="btn-radar">Radar de chuva</button>
-  <button id="btn-alerta" title="Avisar quando um avião passar a menos de 8 km da referência">Alertas</button>
-  <button id="btn-replay">Replay</button>
+  <span class="chip" id="chip-espacial">atividade solar: <b>…</b></span>
+  </div>
 </header>
 <main>
   <section id="lateral">
-    <div id="tempo"><h2>Tempo traduzido — São Gonçalo</h2><p class="fraco">Lendo os modelos ECMWF, GFS e ICON…</p></div>
-    <div id="pistas"><h2>Pistas ao vivo — METAR oficial</h2><p class="fraco">Lendo…</p></div>
-    <div id="alertas-inmet"><h2>Alertas oficiais (INMET)</h2><p class="fraco">Lendo…</p></div>
+    <nav id="abas" role="tablist">
+      <button role="tab" data-aba="agora" class="ativo">Agora</button>
+      <button role="tab" data-aba="tempo">Tempo &amp; Céu</button>
+      <button role="tab" data-aba="aviacao">Aviação &amp; Rádio</button>
+    </nav>
+    <div id="tempo"><h2>Tempo hoje em São Gonçalo</h2><p class="fraco">Lendo os modelos ECMWF, GFS e ICON…</p></div>
+    <div id="pistas"><h2>Condições das pistas</h2><p class="fraco">Lendo…</p></div>
+    <div id="alertas-inmet"><h2>Alertas oficiais</h2><p class="fraco">Lendo…</p></div>
     <div id="goes"><h2>Raios e nuvens — GOES-19</h2><p class="fraco">Carregando imagem do satélite…</p></div>
-    <div id="ar"><h2>Ar e névoa seca</h2><p class="fraco">Lendo…</p></div>
+    <div id="ar"><h2>Qualidade do ar e fumaça</h2><p class="fraco">Lendo…</p></div>
     <div id="perfil"><h2>Perfil vertical — Galeão</h2><p class="fraco">Lendo…</p></div>
-    <div id="frequencias"><h2>Sintonize agora — só escuta</h2><p class="fraco">Lendo…</p></div>
+    <div id="frequencias"><h2>Ouvir a torre (rádio — só escuta)</h2><p class="fraco">Lendo…</p></div>
     <div id="pontualidade"><h2>Pontualidade no Rio — ANAC</h2><p class="fraco">Lendo…</p></div>
     <div id="lista"></div>
   </section>
@@ -222,10 +239,12 @@ function silhueta(familia, cor) {
 }
 function iconeAviao(a, cor) {
   const familia = familiaAviao(a.tipo, a.militar);
-  const svg = `<svg width="34" height="34" viewBox="0 0 40 40" ` +
-    `style="transform:rotate(${a.rumo || 0}deg);filter:drop-shadow(0 0 2px #000)">` +
-    silhueta(familia, cor) + `</svg>`;
-  return L.divIcon({className: "marcador", html: svg, iconSize: [34, 34], iconAnchor: [17, 17]});
+  const anel = a.perto ? `<div style="position:absolute;inset:2px;border:2px dashed #3ddc84;border-radius:50%"></div>` : "";
+  const svg = `<div style="position:relative;width:44px;height:44px">${anel}` +
+    `<svg width="34" height="34" viewBox="0 0 40 40" style="position:absolute;left:5px;top:5px;` +
+    `transform:rotate(${a.rumo || 0}deg);filter:drop-shadow(0 0 2px #000)">` +
+    silhueta(familia, cor) + `</svg></div>`;
+  return L.divIcon({className: "marcador", html: svg, iconSize: [44, 44], iconAnchor: [22, 22]});
 }
 // ---------- Aviões ----------
 let avioes = [], marcadores = {}, trilhas = {}, selecionado = null, seguindo = null;
@@ -323,7 +342,7 @@ function desenharLista() {
       <div class="linha2">${a.descricao || a.tipo || "tipo desconhecido"}${a.matricula ? " · " + a.matricula : ""}
         · ${a.alt === 0 ? "no solo" : fmt(a.alt, " ft")} · ${fmt(a.vel ? a.vel * 1.852 : null, " km/h")}</div>
     </div>`).join("") ||
-    `<div class="item">Nenhum avião recebido agora. A cobertura gratuita no Rio é parcial; tente de novo em instantes.</div>`;
+    `<div class="item"><b>Aviões por perto</b><br>Nenhum avião recebido agora. De madrugada o tráfego cai muito, e a cobertura gratuita no Rio é parcial (avião baixo pode não aparecer). A lista atualiza sozinha a cada 10 segundos.</div>`;
 }
 $("busca").addEventListener("input", desenharLista);
 $("busca").addEventListener("keydown", async e => {
@@ -382,13 +401,14 @@ $("btn-alerta").onclick = async () => {
   if (!alertasLigados && "Notification" in window) await Notification.requestPermission();
   alertasLigados = !alertasLigados;
   $("btn-alerta").classList.toggle("ativo", alertasLigados);
+  $("btn-alerta").setAttribute("aria-pressed", alertasLigados);
 };
 let replayTimer = null;
 $("btn-replay").onclick = () => {
   if (replayTimer) { clearInterval(replayTimer); replayTimer = null;
-    $("btn-replay").classList.remove("ativo"); atualizarAvioes(); return; }
+    $("btn-replay").classList.remove("ativo"); $("btn-replay").setAttribute("aria-pressed","false"); atualizarAvioes(); return; }
   if (historicoLocal.length < 2) { alert("Ainda não há histórico gravado neste navegador. Deixe o painel aberto um tempo e tente de novo."); return; }
-  $("btn-replay").classList.add("ativo");
+  $("btn-replay").classList.add("ativo"); $("btn-replay").setAttribute("aria-pressed","true");
   let i = 0;
   const camada = L.layerGroup().addTo(mapa);
   replayTimer = setInterval(() => {
@@ -400,7 +420,7 @@ $("btn-replay").onclick = () => {
     $("chip-aviao").innerHTML = `replay: <b>${new Date(quadro.ts).toLocaleTimeString("pt-BR")}</b>`;
     i = (i + 1) % historicoLocal.length;
     if (i === 0) { clearInterval(replayTimer); replayTimer = null;
-      mapa.removeLayer(camada); $("btn-replay").classList.remove("ativo"); atualizarAvioes(); }
+      mapa.removeLayer(camada); $("btn-replay").classList.remove("ativo"); $("btn-replay").setAttribute("aria-pressed","false"); atualizarAvioes(); }
   }, 400);
 };
 // ---------- Windy e radar ----------
@@ -422,14 +442,14 @@ document.querySelectorAll("#windy [data-camada]").forEach(b =>
 let camadaRadar = null;
 $("btn-radar").onclick = async () => {
   if (camadaRadar) { mapa.removeLayer(camadaRadar); camadaRadar = null;
-    $("btn-radar").classList.remove("ativo"); return; }
+    $("btn-radar").classList.remove("ativo"); $("btn-radar").setAttribute("aria-pressed","false"); return; }
   try {
     const d = await buscarJSON("https://api.rainviewer.com/public/weather-maps.json");
     const quadros = d.radar.past;
     const ultimo = quadros[quadros.length - 1];
     camadaRadar = L.tileLayer(`${d.host}${ultimo.path}/256/{z}/{x}/{y}/2/1_1.png`,
       {opacity: .65, attribution: "RainViewer"}).addTo(mapa);
-    $("btn-radar").classList.add("ativo");
+    $("btn-radar").classList.add("ativo"); $("btn-radar").setAttribute("aria-pressed","true");
   } catch (e) { alert("Radar de chuva indisponível agora."); }
 };
 // ---------- METAR ----------
@@ -499,14 +519,14 @@ async function atualizarTempo() {
       const pp = h[`precipitation_probability_${modelos[0]}`][i0 + i] || 0;
       const vv = h[`wind_speed_10m_${modelos[0]}`][i0 + i] || 0;
       const cor = mm >= 2 ? "#4da3ff" : mm >= 0.2 ? "#7fc4ff" : "inherit";
-      return `<div style="flex:none;text-align:center;padding:4px 6px;border:1px solid var(--borda);border-radius:8px;min-width:52px">
+      return `<div style="flex:none;text-align:center;padding:4px 6px;border:1px solid var(--borda);border-radius:8px;min-width:52px;scroll-snap-align:start">
         <div class="fraco">${hora(i)}</div><b>${Math.round(t)}°</b>
         <div style="color:${cor}">${mm >= 0.1 ? mm.toFixed(1) + " mm" : "seco"}</div>
         <div class="fraco">${Math.round(pp)}%</div>
         <div class="fraco">${Math.round(vv)} km/h</div></div>`;
     }).join("");
-    $("tempo").innerHTML = `<h2>Tempo traduzido — São Gonçalo</h2>
-      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px">${porHora}</div>
+    $("tempo").innerHTML = `<h2>Tempo hoje em São Gonçalo</h2>
+      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity">${porHora}</div>
       <p class="fraco">Hora a hora (24 h): temperatura, chuva, chance e vento — modelo europeu ECMWF.</p>
       <p>Nas próximas 24 h: <b>${classeChuva(chuva)}</b> — ${chuva.toFixed(1)} mm no modelo europeu,
       chance máxima de <b>${Math.round(prob)}%</b>.</p>
@@ -543,12 +563,14 @@ async function atualizarPistas() {
   try {
     const d = await buscarJSON("data/wx_rj.json?t=" + Date.now());
     const idadeMin = Math.round((Date.now() - new Date(d.atualizado)) / 60000);
-    let html = `<h2>Pistas ao vivo — METAR oficial</h2>`;
+    let html = `<h2>Condições das pistas</h2>`;
     for (const m of d.metars) {
       const info = PISTAS[m.icaoId]; if (!info) continue;
-      const cat = {VFR: "#3ddc84", MVFR: "#4da3ff", IFR: "#ffb020", LIFR: "#ff5252"}[m.fltCat] || "#888";
-      html += `<p><b>${info.nome} (${m.icaoId})</b> <span style="color:${cat}">● ${m.fltCat || ""}</span><br>` +
-        `<span class="fraco">${m.rawOb || ""}</span><br>`;
+      const cat = {VFR: ["#3ddc84", "●", "tempo aberto"], MVFR: ["#4da3ff", "▲", "nuvens baixas"],
+                   IFR: ["#ffb020", "■", "só por instrumentos"], LIFR: ["#ff5252", "■", "muito fechado"]}[m.fltCat] || ["#888", "●", ""];
+      html += `<p><b>${info.nome} (${m.icaoId})</b> <span style="color:${cat[0]}">${cat[1]} ${cat[2]}</span> <span class="fraco">(${m.fltCat || ""})</span><br>` +
+        `${m.temp != null ? m.temp + " °C · " : ""}${m.visib != null ? "visibilidade " + (m.visib >= 10 ? "mais de 10 km" : m.visib + " km") + " · " : ""}` +
+        `<details><summary class="fraco">Ver código METAR original</summary><span class="fraco">${m.rawOb || ""}</span></details>`;
       if (typeof m.wdir === "number" && m.wspd != null) {
         const opcoes = info.pistas.map(([num, rumo, comp]) => {
           const c = componentes(m.wdir, m.wspd, rumo);
@@ -557,7 +579,7 @@ async function atualizarPistas() {
         }).sort((a, b) => b.proa - a.proa);
         const melhor = opcoes[0];
         html += `Vento ${m.wdir}° a ${m.wspd} kt${m.wgst ? " rajadas " + m.wgst : ""}. ` +
-          `Cabeceira favorecida: <b>${String(melhor.num).padStart(2, "0")}</b> ` +
+          `Pista mais provável p/ pousos e decolagens: <b>${String(melhor.num).padStart(2, "0")}</b> ` +
           `(proa ${melhor.proa.toFixed(0)} kt, cruzado ${melhor.cruzado.toFixed(0)} kt` +
           `${melhor.cruzRaj ? ", cruzado na rajada " + melhor.cruzRaj.toFixed(0) + " kt" : ""}).`;
         if (melhor.cruzado >= 15) html += ` <b style="color:#ffb020">Vento cruzado forte.</b>`;
@@ -567,9 +589,11 @@ async function atualizarPistas() {
     }
     if (d.sigmets && d.sigmets.length)
       html += `<p class="fraco">SIGMETs na FIR: ${d.sigmets.length} ativo(s) — fenômeno severo em rota, ver REDEMET.</p>`;
-    html += `<p class="fraco">Coleta de ${idadeMin} min atrás (NOAA AWC via automação). Confira o ATIS antes de qualquer decisão real.</p>`;
+    html += idadeMin > 30
+        ? `<p class="aviso-velho">Dados de ${idadeMin} min atrás — a coleta automática pode estar atrasada. Última leitura válida acima.</p>`
+        : `<p class="carimbo">Atualizado há ${idadeMin} min · Fonte: NOAA AWC (METAR oficial). Confira o ATIS antes de qualquer decisão real.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Pistas ao vivo</h2><p class="fraco">METAR oficial indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Condições das pistas</h2><p>Não consegui ler o METAR oficial agora; a última coleta pode ter falhado.</p><p><button onclick="atualizarPistas()">Tentar novamente</button></p>`; }
 }
 // ---------- Alertas oficiais INMET ----------
 let camadaAlertas = null;
@@ -579,11 +603,11 @@ async function atualizarAlertasInmet() {
     const d = await buscarJSON("data/alertas_inmet_rj.json?t=" + Date.now());
     if (camadaAlertas) { mapa.removeLayer(camadaAlertas); camadaAlertas = null; }
     if (!d.alertas.length) {
-      el.innerHTML = `<h2>Alertas oficiais (INMET)</h2><p>Nenhum alerta do INMET cobrindo a região do Rio agora.</p>`;
+      el.innerHTML = `<h2>Alertas oficiais</h2><p class="fraco">Sem alertas ativos para o RJ agora. <span class="carimbo">Fonte: INMET.</span></p>`;
       return;
     }
     camadaAlertas = L.layerGroup().addTo(mapa);
-    let html = `<h2>Alertas oficiais (INMET)</h2>`;
+    let html = `<h2>Alertas oficiais</h2>`;
     for (const a of d.alertas) {
       const cor = /grande perigo/i.test(a.severidade || "") ? "#ff5252" :
                   /perigo/i.test(a.severidade || "") ? "#ff8c42" : "#ffd54f";
@@ -596,7 +620,7 @@ async function atualizarAlertasInmet() {
       } catch (e) {}
     }
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Alertas oficiais (INMET)</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Alertas oficiais</h2><p>Não consegui consultar os alertas do INMET agora.</p><p><button onclick="atualizarAlertasInmet()">Tentar novamente</button></p>`; }
 }
 // ---------- Raios e nuvens: GOES-19 GLM + GeoColor (NOAA, direto no navegador) ----------
 function urlGoes(t, glm) {
@@ -650,15 +674,15 @@ async function atualizarAr() {
     const lista = Array.isArray(d) ? d : [d];
     const classe = aqi => aqi <= 50 ? ["boa", "#3ddc84"] : aqi <= 100 ? ["moderada", "#ffd54f"] :
                           aqi <= 150 ? ["ruim p/ sensíveis", "#ff8c42"] : ["ruim", "#ff5252"];
-    let html = `<h2>Ar e névoa seca</h2>`;
+    let html = `<h2>Qualidade do ar e fumaça</h2>`;
     lista.forEach((r, i) => {
       const c = r.current, [txt, cor] = classe(c.us_aqi ?? 0);
       html += `<p><b>${pontos[i][0]}</b>: <span style="color:${cor}">AQI ${Math.round(c.us_aqi)} (${txt})</span> · ` +
-        `PM2.5 ${c.pm2_5?.toFixed(0)} µg/m³ · névoa (AOD) ${c.aerosol_optical_depth?.toFixed(2)}</p>`;
+        `poeira fina ${c.pm2_5?.toFixed(0)} µg/m³ · névoa/poeira no ar ${c.aerosol_optical_depth?.toFixed(2)}</p>`;
     });
-    html += `<p class="fraco">Modelo europeu CAMS via Open-Meteo. AOD alto = céu leitoso, visibilidade de voo visual pior.</p>`;
+    html += `<p class="fraco">Modelo europeu CAMS via Open-Meteo. Névoa acima de 0,4 = céu esbranquiçado e pior visibilidade.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Ar e névoa seca</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Qualidade do ar e fumaça</h2><p>Modelo de qualidade do ar indisponível agora.</p><p><button onclick="atualizarAr()">Tentar novamente</button></p>`; }
 }
 // ---------- Perfil vertical da atmosfera sobre o Galeão ----------
 async function atualizarPerfil() {
@@ -672,7 +696,7 @@ async function atualizarPerfil() {
     const agora = new Date(); let i = d.hourly.time.findIndex(t => new Date(t) > agora);
     i = Math.max(0, (i === -1 ? d.hourly.time.length : i) - 1);
     const rotulo = {925: "≈2.500 ft", 850: "≈5.000 ft", 700: "≈10.000 ft", 600: "≈14.000 ft",
-                    500: "FL180", 300: "FL300", 200: "FL390"};
+                    500: "5.500 m (FL180)", 300: "9.100 m (FL300)", 200: "11.900 m (FL390)"};
     let html = `<h2>Perfil vertical — Galeão</h2><table style="width:100%;font-size:13px">` +
       `<tr><td>Nível</td><td>Vento</td><td>Temp</td></tr>`;
     let anterior = null, cisalha = [];
@@ -689,11 +713,11 @@ async function atualizarPerfil() {
     }
     html += `</table>`;
     html += cisalha.length
-      ? `<p><b style="color:#ffb020">Cisalhamento forte entre camadas:</b> ${cisalha.join(", ")} — turbulência possível na subida/descida.</p>`
-      : `<p>Sem cisalhamento forte entre as camadas agora.</p>`;
+      ? `<p><b style="color:#ffb020">Mudança brusca de vento entre camadas (cisalhamento):</b> ${cisalha.join(", ")} — turbulência possível na subida/descida.</p>`
+      : `<p>Sem mudança brusca de vento entre as camadas agora.</p>`;
     html += `<p class="fraco">Modelo Open-Meteo, hora atual. Vento em altitude é o que empurra o avião em cruzeiro.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Perfil vertical</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Vento em altitude</h2><p>Modelo indisponível agora.</p><p><button onclick="atualizarPerfil()">Tentar novamente</button></p>`; }
 }
 // ---------- Clima espacial (NOAA SWPC) + saúde do rastreio ----------
 async function atualizarEspacial() {
@@ -706,10 +730,10 @@ async function atualizarEspacial() {
     const ultimo = kp[kp.length - 1];
     const kpv = ultimo ? Number(ultimo.kp_index ?? ultimo.Kp ?? 0) : 0;
     const cor = kpv >= 5 ? "#ff5252" : kpv >= 4 ? "#ffb020" : "#3ddc84";
-    chip.innerHTML = `clima espacial: <b style="color:${cor}">Kp ${kpv.toFixed(1)} · G${g}</b>`;
+    chip.innerHTML = `atividade solar: <b style="color:${cor}">${kpv >= 5 ? "tempestade" : kpv >= 4 ? "agitada" : "calma"} (Kp ${kpv.toFixed(1)})</b>`;
     chip.title = kpv >= 5 ? "Tempestade geomagnética: GNSS e rádio HF podem degradar" :
-                 "Calmo: sem impacto esperado em GNSS/rádio";
-  } catch (e) { chip.innerHTML = `clima espacial: <b>—</b>`; }
+                 "Kp ≥ 5 pode afetar GPS e rádio; agora está calmo";
+  } catch (e) { chip.innerHTML = `atividade solar: <b>—</b>`; }
 }
 // ---------- Pontualidade ANAC (VRA) ----------
 async function atualizarPontualidade() {
@@ -733,7 +757,7 @@ async function atualizarPontualidade() {
     }
     html += `<p class="fraco">Dados abertos ANAC (VRA), mês fechado mais recente.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Pontualidade (ANAC)</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Pontualidade das companhias</h2><p>Dados da ANAC indisponíveis agora.</p><p><button onclick="atualizarPontualidade()">Tentar novamente</button></p>`; }
 }
 // ---------- Dossiê ANAC RAB no detalhe do avião ----------
 let rabCache = null;
@@ -777,14 +801,14 @@ async function atualizarFrequencias() {
                   CLD: "Autorização", AFIS: "Rádio", OPS: "Operações", CTAF: "Tráfego"};
   try {
     const d = await buscarJSON("data/frequencias_rj.json?t=" + Date.now());
-    let html = `<h2>Sintonize agora — só escuta</h2>`;
+    let html = `<h2>Ouvir a torre (rádio — só escuta)</h2>`;
     for (const [icao, lista] of Object.entries(d.frequencias)) {
       html += `<p><b>${nomes[icao] || icao} (${icao})</b><br>` +
         lista.map(f => `${rotulo[f.tipo] || f.tipo} <b>${Number(f.mhz).toFixed(3)}</b>`).join(" · ") + `</p>`;
     }
     html += `<p class="fraco">Banda aérea AM. Escuta liberada; nunca transmita nessas frequências. Fonte: OurAirports.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Sintonize agora</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Ouvir a torre (rádio — só escuta)</h2><p>Frequências indisponíveis agora.</p><p><button onclick="atualizarFrequencias()">Tentar novamente</button></p>`; }
   try {
     const geo = await buscarJSON("data/espaco_aereo_rj.geojson?t=" + Date.now());
     const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
@@ -793,6 +817,30 @@ async function atualizarFrequencias() {
     L.control.layers(null, {"Espaço aéreo (OpenAIP)": camada}, {collapsed: true}).addTo(mapa);
   } catch (e) {}
 }
+
+// ---------- Abas por intenção de uso ----------
+const ABAS = {agora: ["tempo", "alertas-inmet", "lista"],
+              tempo: ["goes", "ar", "perfil"],
+              aviacao: ["pistas", "frequencias", "pontualidade"]};
+function mostrarAba(nome) {
+  for (const [aba, ids] of Object.entries(ABAS))
+    for (const id of ids) { const el = $(id); if (el) el.style.display = aba === nome ? "" : "none"; }
+  document.querySelectorAll("#abas button").forEach(b => {
+    b.classList.toggle("ativo", b.dataset.aba === nome);
+    b.setAttribute("aria-selected", b.dataset.aba === nome);
+  });
+}
+document.querySelectorAll("#abas button").forEach(b => b.onclick = () => mostrarAba(b.dataset.aba));
+// blocos técnicos recolhidos por padrão
+for (const [id, titulo] of [["perfil", "Vento em altitude (perfil vertical)"],
+                            ["pontualidade", "Pontualidade das companhias (ANAC, mês fechado)"]]) {
+  const el = $(id); if (!el) continue;
+  const det = document.createElement("details");
+  det.innerHTML = `<summary>${titulo}</summary>`;
+  el.parentNode.insertBefore(det, el); det.appendChild(el);
+  el.style.borderBottom = "0"; el.style.padding = "6px 0";
+}
+mostrarAba("agora");
 atualizarPistas(); atualizarAlertasInmet(); atualizarGoes(); atualizarFocos(); atualizarFrequencias(); atualizarAr(); atualizarPerfil(); atualizarEspacial(); atualizarPontualidade();
 setInterval(() => { 
 // ---------- Focos de calor NASA FIRMS ----------
@@ -818,14 +866,14 @@ async function atualizarFrequencias() {
                   CLD: "Autorização", AFIS: "Rádio", OPS: "Operações", CTAF: "Tráfego"};
   try {
     const d = await buscarJSON("data/frequencias_rj.json?t=" + Date.now());
-    let html = `<h2>Sintonize agora — só escuta</h2>`;
+    let html = `<h2>Ouvir a torre (rádio — só escuta)</h2>`;
     for (const [icao, lista] of Object.entries(d.frequencias)) {
       html += `<p><b>${nomes[icao] || icao} (${icao})</b><br>` +
         lista.map(f => `${rotulo[f.tipo] || f.tipo} <b>${Number(f.mhz).toFixed(3)}</b>`).join(" · ") + `</p>`;
     }
     html += `<p class="fraco">Banda aérea AM. Escuta liberada; nunca transmita nessas frequências. Fonte: OurAirports.</p>`;
     el.innerHTML = html;
-  } catch (e) { el.innerHTML = `<h2>Sintonize agora</h2><p class="fraco">Indisponível agora.</p>`; }
+  } catch (e) { el.innerHTML = `<h2>Ouvir a torre (rádio — só escuta)</h2><p>Frequências indisponíveis agora.</p><p><button onclick="atualizarFrequencias()">Tentar novamente</button></p>`; }
   try {
     const geo = await buscarJSON("data/espaco_aereo_rj.geojson?t=" + Date.now());
     const camada = L.geoJSON(geo, {style: {color: "#b388ff", weight: 1, fillOpacity: 0.04},
